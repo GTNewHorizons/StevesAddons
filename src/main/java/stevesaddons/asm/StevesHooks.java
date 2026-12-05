@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.util.*;
 import java.util.regex.Pattern;
 
+import com.gtnewhorizon.gtnhlib.chat.customcomponents.ChatComponentNumber;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.entity.player.InventoryPlayer;
@@ -13,6 +14,7 @@ import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.CompressedStreamTools;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.StatCollector;
@@ -58,7 +60,11 @@ import vswe.stevesfactory.network.DataReader;
 import vswe.stevesfactory.network.DataWriter;
 import vswe.stevesfactory.settings.Settings;
 
+import javax.naming.SizeLimitExceededException;
+
+import static stevesaddons.helpers.Config.max_import_size;
 import static vswe.stevesfactory.SFMLogging.LOGGER;
+import static vswe.stevesfactory.blocks.TileEntityManager.MAX_COMPONENT_AMOUNT;
 
 public class StevesHooks implements Hooks {
 
@@ -115,13 +121,32 @@ public class StevesHooks implements Hooks {
         manager.buttons.add(index + 1, manager.new Button(StevesEnum.IMPORT_COMMAND){
 
             @Override
-            protected void onClick(DataReader dr) {
+            protected void onClick(DataReader dr) { // Clients gets full trust on NBT => Limit NBT Size?
                 NBTTagCompound nbt = dr.readNBT();
+                if (nbt == null) {
+                    LOGGER.info("Import had no NBT Data");
+                    return;
+                }
+
+                NBTTagList items = nbt.getTagList("Components", 10);
+
+                if(!Settings.isLimitless(manager) && items.tagCount() > MAX_COMPONENT_AMOUNT) return;
+
+                NBTTagCompound backup = new NBTTagCompound();
+                manager.writeContentToNBT(backup, false);
+
                 clearManagerList(manager, "items");
                 clearManagerList(manager, "zLevelRenderingList");
-                manager.readContentFromNBT(nbt, false);
-                manager.updateVariables();
-                manager.markDirty();
+                try {
+                    manager.readContentFromNBT(nbt, false);
+                    manager.updateVariables();
+                    manager.markDirty();
+                }
+                catch (Exception e){
+                    LOGGER.error(e);
+                    manager.readContentFromNBT(backup, false);
+                    manager.updateVariables();
+                }
             }
 
             @Override
@@ -132,7 +157,12 @@ public class StevesHooks implements Hooks {
 
                 try {
                     byte[] data = Base64.getDecoder().decode(clipboard);
+                    if (data.length > max_import_size) throw new SizeLimitExceededException();
                     nbt = CompressedStreamTools.readCompressed(new ByteArrayInputStream(data));
+                }
+                catch (SizeLimitExceededException e) {
+                    Minecraft.getMinecraft().thePlayer.addChatMessage(new ChatComponentText("Import of Program Failed - Contents too Large"));
+                    return false;
                 }
                 catch (Exception e) {
                     Minecraft.getMinecraft().thePlayer.addChatMessage(new ChatComponentText("Import of Program Failed - Contents could not be Processed"));
@@ -175,6 +205,7 @@ public class StevesHooks implements Hooks {
                     String export = Base64.getEncoder().encodeToString(baos.toByteArray());
                     GuiScreen.setClipboardString(export);
                 } catch (Exception e) {
+                    Minecraft.getMinecraft().thePlayer.addChatMessage(new ChatComponentText("Export Failed"));
                     LOGGER.error(e);
                 }
 

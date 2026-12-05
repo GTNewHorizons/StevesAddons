@@ -15,6 +15,7 @@ public class Config {
     public static boolean aeIntegration = Loader.isModLoaded("appliedenergistics2");
     public static boolean buildIndexEagerly;
     public static boolean persistentLabels = false;
+    public static int max_import_size = 1000000;
 
     public static void init(File file) {
         Configuration config = new Configuration(file);
@@ -42,6 +43,11 @@ public class Config {
         Property persistent = config.get("General", "persistent_labels", persistentLabels);
         persistent.comment = "Whether labels persist at coordinates when blocks are broken (true) or get cleared automatically (false, default)";
         persistentLabels = persistent.getBoolean();
+
+        Property import_export = config.get("IO", "max_import_size", max_import_size);
+
+        import_export.comment = "The maximum data size for program imports (1000000, default)";
+        max_import_size = import_export.getInt(1000000);
 
         config.save();
     }
