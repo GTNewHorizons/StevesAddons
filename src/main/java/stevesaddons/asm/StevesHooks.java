@@ -1,21 +1,20 @@
 package stevesaddons.asm;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Collections;
-import java.util.EnumSet;
-import java.util.HashMap;
-import java.util.Iterator;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.*;
 import java.util.regex.Pattern;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.CompressedStreamTools;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.StatCollector;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.FluidTankInfo;
@@ -58,6 +57,8 @@ import vswe.stevesfactory.components.ScrollController;
 import vswe.stevesfactory.network.DataReader;
 import vswe.stevesfactory.network.DataWriter;
 import vswe.stevesfactory.settings.Settings;
+
+import static vswe.stevesfactory.SFMLogging.LOGGER;
 
 public class StevesHooks implements Hooks {
 
@@ -110,6 +111,97 @@ public class StevesHooks implements Hooks {
                         : super.getMouseOver();
             }
         });
+
+        manager.buttons.add(index + 1, manager.new Button(StevesEnum.IMPORT_COMMAND){
+
+            @Override
+            protected void onClick(DataReader dr) {
+                NBTTagCompound nbt = dr.readNBT();
+                clearManagerList(manager, "items");
+                clearManagerList(manager, "zLevelRenderingList");
+                manager.readContentFromNBT(nbt, false);
+                manager.updateVariables();
+                manager.markDirty();
+            }
+
+            @Override
+            public boolean onClick(DataWriter dw) {
+
+                String clipboard = GuiScreen.getClipboardString().trim();
+                NBTTagCompound nbt = null;
+
+                try {
+                    byte[] data = Base64.getDecoder().decode(clipboard);
+                    nbt = CompressedStreamTools.readCompressed(new ByteArrayInputStream(data));
+                }
+                catch (Exception e) {
+                    Minecraft.getMinecraft().thePlayer.addChatMessage(new ChatComponentText("Import of Program Failed - Contents could not be Processed"));
+                    LOGGER.error(e);
+                    return false;
+                }
+                if(nbt == null) {
+                    LOGGER.warn("Nothing to Update");
+                    return false;
+                }
+
+                dw.writeNBT(nbt);
+                return true;
+            }
+
+            @Override
+            public boolean isVisible() {
+                return true;
+            }
+
+            @Override
+            public boolean activateOnRelease() {
+                return true;
+            }
+        });
+
+        manager.buttons.add(index + 2, manager.new Button(StevesEnum.EXPORT_COMMAND)  {
+
+            @Override
+            protected void onClick(DataReader dr) {
+            }
+
+            @Override
+            public boolean onClick(DataWriter dw) {
+                try {
+                    NBTTagCompound tagCompound = new NBTTagCompound();
+                    manager.writeContentToNBT(tagCompound, false);
+                    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                    CompressedStreamTools.writeCompressed(tagCompound, baos);
+                    String export = Base64.getEncoder().encodeToString(baos.toByteArray());
+                    GuiScreen.setClipboardString(export);
+                } catch (Exception e) {
+                    LOGGER.error(e);
+                }
+
+                return false;
+            }
+
+            @Override
+            public boolean isVisible() {
+                return true;
+            }
+
+            @Override
+            public boolean activateOnRelease() {
+                return true;
+            }
+        });
+    }
+
+    //Sketchy but should avoid a random crash i can't replicate reliably, and allows replacing programs
+    private static void clearManagerList(TileEntityManager manager, String fieldName) {
+        try {
+            java.lang.reflect.Field field = TileEntityManager.class.getDeclaredField(fieldName);
+            field.setAccessible(true);
+            ((List<?>) field.get(manager)).clear();
+        } catch (ReflectiveOperationException e) {
+            LOGGER.error(e);
+        }
     }
 
     private static int getAfterDelete(List<TileEntityManager.Button> buttons) {
