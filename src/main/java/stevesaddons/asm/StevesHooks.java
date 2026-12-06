@@ -2,11 +2,9 @@ package stevesaddons.asm;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.util.*;
 import java.util.regex.Pattern;
 
-import com.gtnewhorizon.gtnhlib.chat.customcomponents.ChatComponentNumber;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.entity.player.InventoryPlayer;
@@ -121,7 +119,7 @@ public class StevesHooks implements Hooks {
         manager.buttons.add(index + 1, manager.new Button(StevesEnum.IMPORT_COMMAND){
 
             @Override
-            protected void onClick(DataReader dr) { // Clients gets full trust on NBT => Limit NBT Size?
+            protected void onClick(DataReader dr) {
                 NBTTagCompound nbt = dr.readNBT();
                 if (nbt == null) {
                     LOGGER.info("Import had no NBT Data");
@@ -147,6 +145,7 @@ public class StevesHooks implements Hooks {
                     manager.readContentFromNBT(backup, false);
                     manager.updateVariables();
                 }
+
             }
 
             @Override
@@ -179,11 +178,6 @@ public class StevesHooks implements Hooks {
             }
 
             @Override
-            public boolean isVisible() {
-                return true;
-            }
-
-            @Override
             public boolean activateOnRelease() {
                 return true;
             }
@@ -192,8 +186,7 @@ public class StevesHooks implements Hooks {
         manager.buttons.add(index + 2, manager.new Button(StevesEnum.EXPORT_COMMAND)  {
 
             @Override
-            protected void onClick(DataReader dr) {
-            }
+            protected void onClick(DataReader dr) {}
 
             @Override
             public boolean onClick(DataWriter dw) {
@@ -213,18 +206,13 @@ public class StevesHooks implements Hooks {
             }
 
             @Override
-            public boolean isVisible() {
-                return true;
-            }
-
-            @Override
             public boolean activateOnRelease() {
                 return true;
             }
         });
     }
 
-    //Sketchy but should avoid a random crash i can't replicate reliably, and allows replacing programs
+    @SideOnly(Side.SERVER)
     private static void clearManagerList(TileEntityManager manager, String fieldName) {
         try {
             java.lang.reflect.Field field = TileEntityManager.class.getDeclaredField(fieldName);
