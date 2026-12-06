@@ -1,6 +1,13 @@
 package stevesaddons.asm;
 
+import static stevesaddons.helpers.Config.max_import_size;
+import static vswe.stevesfactory.SFMLogging.LOGGER;
+import static vswe.stevesfactory.blocks.TileEntityManager.MAX_COMPONENT_AMOUNT;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -11,11 +18,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
+import javax.naming.SizeLimitExceededException;
+
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.CompressedStreamTools;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.StatCollector;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.FluidTankInfo;
@@ -27,6 +41,7 @@ import com.google.common.collect.Multimap;
 import cofh.api.energy.IEnergyConnection;
 import cofh.api.energy.IEnergyProvider;
 import cofh.api.energy.IEnergyReceiver;
+import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import powercrystals.minefactoryreloaded.api.IDeepStorageUnit;
@@ -110,6 +125,111 @@ public class StevesHooks implements Hooks {
                         : super.getMouseOver();
             }
         });
+
+        manager.buttons.add(index + 1, manager.new Button(StevesEnum.IMPORT_COMMAND) {
+
+            @Override
+            protected void onClick(DataReader dr) {
+                if (!FMLCommonHandler.instance().getEffectiveSide().isServer()) return;
+
+                NBTTagCompound nbt = dr.readNBT();
+                if (nbt == null) {
+                    LOGGER.info("Import had no NBT Data");
+                    return;
+                }
+
+                NBTTagList items = nbt.getTagList("Components", 10);
+
+                if (!Settings.isLimitless(manager) && items.tagCount() > MAX_COMPONENT_AMOUNT) return;
+
+                NBTTagCompound backup = new NBTTagCompound();
+                manager.writeContentToNBT(backup, false);
+                clearManagerList(manager, "items");
+                clearManagerList(manager, "zLevelRenderingList");
+                try {
+                    manager.readContentFromNBT(nbt, false);
+                    manager.updateVariables();
+                    manager.markDirty();
+                } catch (Exception e) {
+                    LOGGER.error(e);
+                    manager.readContentFromNBT(backup, false);
+                    manager.updateVariables();
+                }
+
+            }
+
+            @Override
+            public boolean onClick(DataWriter dw) {
+
+                String clipboard = GuiScreen.getClipboardString().trim();
+                NBTTagCompound nbt = null;
+
+                try {
+                    byte[] data = Base64.getDecoder().decode(clipboard);
+                    if (data.length > max_import_size) throw new SizeLimitExceededException();
+                    nbt = CompressedStreamTools.readCompressed(new ByteArrayInputStream(data));
+                } catch (SizeLimitExceededException e) {
+                    Minecraft.getMinecraft().thePlayer
+                            .addChatMessage(new ChatComponentText("Import of Program Failed - Contents too Large"));
+                    return false;
+                } catch (Exception e) {
+                    Minecraft.getMinecraft().thePlayer.addChatMessage(
+                            new ChatComponentText("Import of Program Failed - Contents could not be Processed"));
+                    LOGGER.error(e);
+                    return false;
+                }
+                if (nbt == null) {
+                    LOGGER.warn("Nothing to Update");
+                    return false;
+                }
+
+                dw.writeNBT(nbt);
+                return true;
+            }
+
+            @Override
+            public boolean activateOnRelease() {
+                return true;
+            }
+        });
+
+        manager.buttons.add(index + 2, manager.new Button(StevesEnum.EXPORT_COMMAND) {
+
+            @Override
+            protected void onClick(DataReader dr) {}
+
+            @Override
+            public boolean onClick(DataWriter dw) {
+                try {
+                    NBTTagCompound tagCompound = new NBTTagCompound();
+                    manager.writeContentToNBT(tagCompound, false);
+                    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                    CompressedStreamTools.writeCompressed(tagCompound, baos);
+                    String export = Base64.getEncoder().encodeToString(baos.toByteArray());
+                    GuiScreen.setClipboardString(export);
+                } catch (Exception e) {
+                    Minecraft.getMinecraft().thePlayer.addChatMessage(new ChatComponentText("Export Failed"));
+                    LOGGER.error(e);
+                }
+
+                return false;
+            }
+
+            @Override
+            public boolean activateOnRelease() {
+                return true;
+            }
+        });
+    }
+
+    private static void clearManagerList(TileEntityManager manager, String fieldName) {
+        try {
+            java.lang.reflect.Field field = TileEntityManager.class.getDeclaredField(fieldName);
+            field.setAccessible(true);
+            ((List<?>) field.get(manager)).clear();
+        } catch (ReflectiveOperationException e) {
+            LOGGER.error(e);
+        }
     }
 
     private static int getAfterDelete(List<TileEntityManager.Button> buttons) {
