@@ -1,9 +1,24 @@
 package stevesaddons.asm;
 
+import static stevesaddons.helpers.Config.max_import_size;
+import static vswe.stevesfactory.SFMLogging.LOGGER;
+import static vswe.stevesfactory.blocks.TileEntityManager.MAX_COMPONENT_AMOUNT;
+
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
+
+import javax.naming.SizeLimitExceededException;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
@@ -58,12 +73,6 @@ import vswe.stevesfactory.network.DataReader;
 import vswe.stevesfactory.network.DataWriter;
 import vswe.stevesfactory.settings.Settings;
 
-import javax.naming.SizeLimitExceededException;
-
-import static stevesaddons.helpers.Config.max_import_size;
-import static vswe.stevesfactory.SFMLogging.LOGGER;
-import static vswe.stevesfactory.blocks.TileEntityManager.MAX_COMPONENT_AMOUNT;
-
 public class StevesHooks implements Hooks {
 
     public static final Multimap<TileEntityManager, FlowComponent> delayedRegistry = HashMultimap.create();
@@ -116,7 +125,7 @@ public class StevesHooks implements Hooks {
             }
         });
 
-        manager.buttons.add(index + 1, manager.new Button(StevesEnum.IMPORT_COMMAND){
+        manager.buttons.add(index + 1, manager.new Button(StevesEnum.IMPORT_COMMAND) {
 
             @Override
             protected void onClick(DataReader dr) {
@@ -128,7 +137,7 @@ public class StevesHooks implements Hooks {
 
                 NBTTagList items = nbt.getTagList("Components", 10);
 
-                if(!Settings.isLimitless(manager) && items.tagCount() > MAX_COMPONENT_AMOUNT) return;
+                if (!Settings.isLimitless(manager) && items.tagCount() > MAX_COMPONENT_AMOUNT) return;
 
                 NBTTagCompound backup = new NBTTagCompound();
                 manager.writeContentToNBT(backup, false);
@@ -139,8 +148,7 @@ public class StevesHooks implements Hooks {
                     manager.readContentFromNBT(nbt, false);
                     manager.updateVariables();
                     manager.markDirty();
-                }
-                catch (Exception e){
+                } catch (Exception e) {
                     LOGGER.error(e);
                     manager.readContentFromNBT(backup, false);
                     manager.updateVariables();
@@ -158,17 +166,17 @@ public class StevesHooks implements Hooks {
                     byte[] data = Base64.getDecoder().decode(clipboard);
                     if (data.length > max_import_size) throw new SizeLimitExceededException();
                     nbt = CompressedStreamTools.readCompressed(new ByteArrayInputStream(data));
-                }
-                catch (SizeLimitExceededException e) {
-                    Minecraft.getMinecraft().thePlayer.addChatMessage(new ChatComponentText("Import of Program Failed - Contents too Large"));
+                } catch (SizeLimitExceededException e) {
+                    Minecraft.getMinecraft().thePlayer
+                            .addChatMessage(new ChatComponentText("Import of Program Failed - Contents too Large"));
                     return false;
-                }
-                catch (Exception e) {
-                    Minecraft.getMinecraft().thePlayer.addChatMessage(new ChatComponentText("Import of Program Failed - Contents could not be Processed"));
+                } catch (Exception e) {
+                    Minecraft.getMinecraft().thePlayer.addChatMessage(
+                            new ChatComponentText("Import of Program Failed - Contents could not be Processed"));
                     LOGGER.error(e);
                     return false;
                 }
-                if(nbt == null) {
+                if (nbt == null) {
                     LOGGER.warn("Nothing to Update");
                     return false;
                 }
@@ -183,7 +191,7 @@ public class StevesHooks implements Hooks {
             }
         });
 
-        manager.buttons.add(index + 2, manager.new Button(StevesEnum.EXPORT_COMMAND)  {
+        manager.buttons.add(index + 2, manager.new Button(StevesEnum.EXPORT_COMMAND) {
 
             @Override
             protected void onClick(DataReader dr) {}
