@@ -41,6 +41,7 @@ import com.google.common.collect.Multimap;
 import cofh.api.energy.IEnergyConnection;
 import cofh.api.energy.IEnergyProvider;
 import cofh.api.energy.IEnergyReceiver;
+import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import powercrystals.minefactoryreloaded.api.IDeepStorageUnit;
@@ -129,6 +130,8 @@ public class StevesHooks implements Hooks {
 
             @Override
             protected void onClick(DataReader dr) {
+                if (!FMLCommonHandler.instance().getEffectiveSide().isServer()) return;
+
                 NBTTagCompound nbt = dr.readNBT();
                 if (nbt == null) {
                     LOGGER.info("Import had no NBT Data");
@@ -141,7 +144,6 @@ public class StevesHooks implements Hooks {
 
                 NBTTagCompound backup = new NBTTagCompound();
                 manager.writeContentToNBT(backup, false);
-
                 clearManagerList(manager, "items");
                 clearManagerList(manager, "zLevelRenderingList");
                 try {
@@ -220,7 +222,6 @@ public class StevesHooks implements Hooks {
         });
     }
 
-    @SideOnly(Side.SERVER)
     private static void clearManagerList(TileEntityManager manager, String fieldName) {
         try {
             java.lang.reflect.Field field = TileEntityManager.class.getDeclaredField(fieldName);
