@@ -35,6 +35,9 @@ gui.sfm.DelayError=Delay too low.
 gui.sfm.DelayRestart=Restart
 gui.sfm.DelayIgnore=Ignore
 
+gui.sfm.ImportCommand=Import from Clipboard
+gui.sfm.ExportCommand=Export to Clipboard
+
 stevesaddons.waila.labelled=Label: %s
 stevesaddons.idsucompat.isEmpty=Empty
 stevesaddons.idsucompat.contains=Contains: %s
@@ -63,4 +66,3 @@ stevesaddons.command.info.pastebin=Put or get data between Pastebin and a held D
 stevesaddons.command.pastebin.syntax=/stevesaddons pastebin {put | get <paste>}
 stevesaddons.command.info.clear=Clears a held Duplicator
 stevesaddons.command.clear.syntax=/stevesaddons clear
-

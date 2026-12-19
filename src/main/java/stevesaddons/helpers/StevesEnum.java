@@ -61,6 +61,8 @@ public class StevesEnum {
     public static final Localization DELAY_ERROR = addLocalization("DELAY_ERROR");
     public static final Localization DELAY_RESTART = addLocalization("DELAY_RESTART");
     public static final Localization DELAY_IGNORE = addLocalization("DELAY_IGNORE");
+    public static final Localization IMPORT_COMMAND = addLocalization("IMPORT_COMMAND");
+    public static final Localization EXPORT_COMMAND = addLocalization("EXPORT_COMMAND");
     public static final ConnectionBlockType RF_PROVIDER = addConnectionBlockType(
             "RF_PROVIDER",
             TYPE_RF_INPUT,
