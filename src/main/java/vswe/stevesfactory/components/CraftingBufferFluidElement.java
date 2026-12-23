@@ -19,6 +19,7 @@ import net.minecraftforge.fluids.FluidContainerRegistry;
 import net.minecraftforge.fluids.FluidStack;
 
 import stevesaddons.api.IHiddenInventory;
+import stevesaddons.api.IReservable;
 import vswe.stevesfactory.blocks.ConnectionBlockType;
 import vswe.stevesfactory.blocks.TileEntityManager;
 
@@ -71,6 +72,8 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
     @Override
     public void releaseSubElements() {
         if (this.result != null) {
+            // Only left here if the craft was made but its result could not be inserted
+            this.takeItems();
             if (this.overflowBuffer > 0) {
                 ItemStack stack = this.result.copy();
                 stack.stackSize = this.overflowBuffer;
@@ -100,8 +103,8 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
                 if (moveCount > 0) {
                     ItemStack toInsert = itemStack.copy();
                     toInsert.stackSize = moveCount;
-                    hidden.insertItemStack(toInsert);
-                    itemStack.stackSize -= moveCount;
+                    ItemStack rest = hidden.insertItemStack(toInsert);
+                    itemStack.stackSize -= rest == null ? moveCount : moveCount - rest.stackSize;
                     if (itemStack.stackSize == 0) {
                         return;
                     }
@@ -245,7 +248,11 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
         if (foundItems.size() < 9) return false;
 
         if (reserve) {
-            if (!drainFluids(fluids)) return false;
+            if (!reserveItems(items)) return false;
+            if (!drainFluids(fluids)) {
+                releaseItems(items, items.size());
+                return false;
+            }
             this.itemsToTake = items;
         }
 
@@ -309,6 +316,24 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
         FluidStack resource = tank.getFluidStack().copy();
         resource.amount = amount;
         return tank.getTank().drain(tank.getSide(), resource, doDrain);
+    }
+
+    private static boolean reserveItems(List<ItemIngredient> items) {
+        for (int i = 0; i < items.size(); i++) {
+            SlotStackInventoryHolder holder = items.get(i).holder;
+            if (holder instanceof IReservable && ((IReservable) holder).reserve(1) < 1) {
+                releaseItems(items, i);
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static void releaseItems(List<ItemIngredient> items, int count) {
+        for (int i = 0; i < count; i++) {
+            SlotStackInventoryHolder holder = items.get(i).holder;
+            if (holder instanceof IReservable) ((IReservable) holder).release(1);
+        }
     }
 
     /** Drains all the fluids or none: tanks that share their content can each have promised the same fluid. */

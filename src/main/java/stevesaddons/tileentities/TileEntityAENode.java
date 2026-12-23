@@ -233,8 +233,9 @@ public class TileEntityAENode extends TileEntityClusterElement
     }
 
     @Override
-    public void insertItemStack(ItemStack stack) {
-        AEHelper.insert(getNode(), stack, this, false);
+    public ItemStack insertItemStack(ItemStack stack) {
+        IAEItemStack rest = AEHelper.insert(getNode(), stack, this, false);
+        return rest == null ? null : rest.getItemStack();
     }
 
     @Override
@@ -244,7 +245,8 @@ public class TileEntityAENode extends TileEntityClusterElement
         if (itr == null) return;
         while (itr.hasNext()) {
             IAEItemStack stack = itr.next();
-            if (stack != null) {
+            // Things that can only be crafted are listed too, with a size of 0
+            if (stack != null && stack.getStackSize() > 0) {
                 Setting setting = commandExecutorRF.isItemValid(menuItem.getSettings(), stack.getItemStack());
                 addAEItemToBuffer(menuItem, inventory, setting, stack, itemBuffer);
             }
@@ -269,7 +271,7 @@ public class TileEntityAENode extends TileEntityClusterElement
 
     @Override
     public int getExistingStackSize(ItemSetting setting) {
-        int amount = 0;
+        long amount = 0;
         Iterator<IAEItemStack> itr = AEHelper.getItrItems(getNode());
         if (itr != null) {
             while (itr.hasNext()) {
@@ -277,7 +279,7 @@ public class TileEntityAENode extends TileEntityClusterElement
                 if (setting.isEqualForCommandExecutor(stack.getItemStack())) amount += stack.getStackSize();
             }
         }
-        return amount;
+        return (int) Math.min(amount, Integer.MAX_VALUE);
     }
 
     private void addAEItemToBuffer(ComponentMenuStuff menuItem, SlotInventoryHolder inventory, Setting setting,
@@ -306,7 +308,7 @@ public class TileEntityAENode extends TileEntityClusterElement
         if (itr == null) return;
         while (itr.hasNext()) {
             IAEFluidStack stack = itr.next();
-            if (stack != null) {
+            if (stack != null && stack.getStackSize() > 0) {
                 Setting setting = commandExecutorRF.isLiquidValid(menuItem, stack.getFluidStack());
                 addAEFluidToBuffer(menuItem, tank, setting, stack, liquidBuffer);
             }

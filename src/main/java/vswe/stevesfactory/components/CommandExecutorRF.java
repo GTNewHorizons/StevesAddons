@@ -25,9 +25,10 @@ import cofh.api.energy.IEnergyReceiver;
 import powercrystals.minefactoryreloaded.api.IDeepStorageUnit;
 import stevesaddons.api.IHiddenInventory;
 import stevesaddons.api.IHiddenTank;
+import stevesaddons.api.IReservable;
 import stevesaddons.components.AdvancedOutputItemCounter;
-import stevesaddons.components.AdvancedSlotInventoryHolder;
 import stevesaddons.components.AdvancedOutputLiquidCounter;
+import stevesaddons.components.AdvancedSlotInventoryHolder;
 import stevesaddons.components.ComponentMenuRFCondition;
 import stevesaddons.components.ComponentMenuTargetRF;
 import stevesaddons.components.ComponentMenuTriggered;
@@ -1030,12 +1031,21 @@ public class CommandExecutorRF extends CommandExecutor {
                         moveCount = Math.min(subElement.getSizeLeft(), moveCount);
                         moveCount = outputItemCounter.retrieveItemCount(moveCount);
                         moveCount = itemBufferElement.retrieveItemCount(moveCount);
+                        moveCount = reserve(subElement, moveCount);
+                        if (moveCount > 0) {
+                            ItemStack toInsert = itemStack.copy();
+                            toInsert.stackSize = moveCount;
+                            ItemStack rest = hidden.insertItemStack(toInsert);
+                            if (rest != null) {
+                                moveCount -= rest.stackSize;
+                                if (subElement instanceof IReservable) {
+                                    ((IReservable) subElement).release(rest.stackSize);
+                                }
+                            }
+                        }
                         if (moveCount > 0) {
                             itemBufferElement.decreaseStackSize(moveCount);
                             outputItemCounter.modifyStackSize(moveCount);
-                            ItemStack toInsert = itemStack.copy();
-                            toInsert.stackSize = moveCount;
-                            hidden.insertItemStack(toInsert);
                             subElement.reduceAmount(moveCount);
 
                             if (subElement.getSizeLeft() == 0) {
@@ -1061,6 +1071,7 @@ public class CommandExecutorRF extends CommandExecutor {
                                                 - itemCountInSlot);
                                 moveCount = outputItemCounter.retrieveItemCount(moveCount);
                                 moveCount = itemBufferElement.retrieveItemCount(moveCount);
+                                moveCount = reserve(subElement, moveCount);
                                 if (moveCount > 0) {
                                     if (newItem) {
                                         itemInSlot = itemStack.copy();
@@ -1095,6 +1106,10 @@ public class CommandExecutorRF extends CommandExecutor {
             }
         }
         itemBufferElement.releaseSubElements();
+    }
+
+    private static int reserve(IItemBufferSubElement subElement, int amount) {
+        return amount > 0 && subElement instanceof IReservable ? ((IReservable) subElement).reserve(amount) : amount;
     }
 
     private void insertLiquids(ComponentMenu componentMenu, List<SlotInventoryHolder> tanks) {
