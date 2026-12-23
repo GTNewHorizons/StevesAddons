@@ -16,11 +16,11 @@ public class AdvancedOutputItemCounter {
 
     private Setting setting;
     private boolean useWhiteList;
-    private int currentInventoryStackSize;
-    private int currentBufferStackSize;
+    private long currentInventoryStackSize;
+    private long currentBufferStackSize;
 
     public AdvancedOutputItemCounter(List<ItemBufferElement> itemBuffer, List<SlotInventoryHolder> inventories,
-            IInventory inventory, Setting setting, boolean useWhiteList) {
+            SlotInventoryHolder inventoryHolder, Setting setting, boolean useWhiteList) {
         this.setting = setting;
         this.useWhiteList = useWhiteList;
         if (setting != null && ((ItemSetting) setting).getItem() != null && setting.isLimitedByAmount()) {
@@ -31,15 +31,10 @@ public class AdvancedOutputItemCounter {
                     itr = inventories.iterator();
 
                     while (itr.hasNext()) {
-                        SlotInventoryHolder itemBufferElement = (SlotInventoryHolder) itr.next();
-                        if (itemBufferElement.getTile() instanceof IHiddenInventory) {
-                            addInventory((IHiddenInventory) itemBufferElement.getTile());
-                        } else {
-                            this.addInventory(itemBufferElement.getInventory());
-                        }
+                        this.addInventory((SlotInventoryHolder) itr.next());
                     }
                 } else {
-                    this.addInventory(inventory);
+                    this.addInventory(inventoryHolder);
                 }
             } else {
                 for (itr = itemBuffer.iterator(); itr
@@ -47,6 +42,14 @@ public class AdvancedOutputItemCounter {
                     itemBufferElement1 = (ItemBufferElement) itr.next();
                 }
             }
+        }
+    }
+
+    private void addInventory(SlotInventoryHolder inventoryHolder) {
+        if (inventoryHolder.getTile() instanceof IHiddenInventory) {
+            this.addInventory((IHiddenInventory) inventoryHolder.getTile());
+        } else {
+            this.addInventory(inventoryHolder.getInventory());
         }
     }
 
@@ -70,7 +73,7 @@ public class AdvancedOutputItemCounter {
 
     public int retrieveItemCount(int desiredItemCount) {
         if (this.setting != null && this.setting.isLimitedByAmount()) {
-            int itemsAllowedToBeMoved;
+            long itemsAllowedToBeMoved;
             if (this.useWhiteList) {
                 itemsAllowedToBeMoved = ((ItemSetting) this.setting).getItem().stackSize
                         - this.currentInventoryStackSize;
@@ -78,7 +81,7 @@ public class AdvancedOutputItemCounter {
                 itemsAllowedToBeMoved = this.currentBufferStackSize - ((ItemSetting) this.setting).getItem().stackSize;
             }
 
-            return Math.min(itemsAllowedToBeMoved, desiredItemCount);
+            return (int) Math.max(Math.min(itemsAllowedToBeMoved, desiredItemCount), 0);
         } else {
             return desiredItemCount;
         }

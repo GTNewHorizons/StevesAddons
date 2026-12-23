@@ -1017,7 +1017,7 @@ public class CommandExecutorRF extends CommandExecutor {
                     outputItemCounter = new AdvancedOutputItemCounter(
                             this.itemBuffer,
                             inventories,
-                            inventory,
+                            inventoryHolder,
                             setting,
                             menuItem.useWhiteList());
                     outputCounters.add(outputItemCounter);
