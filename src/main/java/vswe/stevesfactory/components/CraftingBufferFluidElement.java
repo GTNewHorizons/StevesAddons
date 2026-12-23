@@ -1,6 +1,7 @@
 package vswe.stevesfactory.components;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -90,6 +91,8 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
 
         for (SlotInventoryHolder inventoryHolder : inventories) {
             if (inventoryHolder.getTile() instanceof IHiddenInventory) {
+        // null when no overflow inventory is selected, everything is dropped at the manager then
+        if (inventories == null) inventories = Collections.emptyList();
                 IHiddenInventory hidden = (IHiddenInventory) inventoryHolder.getTile();
                 int moveCount = Math.min(hidden.getInsertable(itemStack), itemStack.stackSize);
                 if (moveCount > 0) {
@@ -136,8 +139,8 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
         }
 
         double x = (double) manager.xCoord + rand.nextDouble() * 0.8D + 0.1D;
-        double y = (double) manager.xCoord + rand.nextDouble() * 0.3D + 1.1D;
-        double z = (double) manager.xCoord + rand.nextDouble() * 0.8D + 0.1D;
+        double y = (double) manager.yCoord + rand.nextDouble() * 0.3D + 1.1D;
+        double z = (double) manager.zCoord + rand.nextDouble() * 0.8D + 0.1D;
         EntityItem item = new EntityItem(manager.getWorldObj(), x, y, z, itemStack);
         item.motionX = rand.nextGaussian() * SPEED_MULTIPLIER;
         item.motionY = (rand.nextGaussian() + 4) * SPEED_MULTIPLIER;
