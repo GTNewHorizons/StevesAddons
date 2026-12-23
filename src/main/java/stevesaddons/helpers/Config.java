@@ -15,7 +15,7 @@ public class Config {
     public static boolean aeIntegration = Loader.isModLoaded("appliedenergistics2");
     public static boolean buildIndexEagerly;
     public static boolean persistentLabels = false;
-    public static int max_import_size = 4096; //TODO Check what Size would be appropriate (Test Program in PR uses around 2000 Characters so 2000 bytes)
+    public static int max_import_size = 4096;
 
     public static void init(File file) {
         Configuration config = new Configuration(file);

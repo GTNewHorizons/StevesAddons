@@ -24,7 +24,7 @@ public class MessageHandler implements IMessageHandler {
                 SearchRegistryGenerateMessage.class,
                 6,
                 Side.CLIENT);
-        INSTANCE.registerMessage(SFMDriveSyncMessage.class, SFMDriveSyncMessage.class, 7, Side.CLIENT);
+        INSTANCE.registerMessage(SFMDriveSyncMessage.class, SFMDriveSyncMessage.class, 7, Side.SERVER);
     }
 
     @Override

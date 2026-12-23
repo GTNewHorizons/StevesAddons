@@ -69,20 +69,20 @@ public class ItemSFMDrive extends Item {
         return false;
     }
 
-    //@Override
-    //public boolean onItemUse(ItemStack stack, EntityPlayer player, World world, int x, int y, int z, int side,
-    //                         float hitX, float hitY, float hitZ) {
-    //    if(player==null)return false;
-    //    if (world.isRemote && ! player.isSneaking()) {
-    //        player.openGui(StevesAddons.INSTANCE, 1, world, player.chunkCoordX, player.chunkCoordY, player.chunkCoordZ);
-    //        return true;
-    //    }
-    //    return false;
-    //}
+    // @Override
+    // public boolean onItemUse(ItemStack stack, EntityPlayer player, World world, int x, int y, int z, int side,
+    // float hitX, float hitY, float hitZ) {
+    // if(player==null)return false;
+    // if (world.isRemote && ! player.isSneaking()) {
+    // player.openGui(StevesAddons.INSTANCE, 1, world, player.chunkCoordX, player.chunkCoordY, player.chunkCoordZ);
+    // return true;
+    // }
+    // return false;
+    // }
 
     @Override
     public ItemStack onItemRightClick(ItemStack stack, World world, EntityPlayer player) {
-        if (world.isRemote) {
+        if (world.isRemote && !player.isSneaking()) {
             player.openGui(StevesAddons.INSTANCE, 1, world, player.chunkCoordX, player.chunkCoordY, player.chunkCoordZ);
         }
         return super.onItemRightClick(stack, world, player);

@@ -1,28 +1,28 @@
 package stevesaddons.interfaces;
 
-import cpw.mods.fml.common.Mod;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.Base64;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
+import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.CompressedStreamTools;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
+import net.minecraft.util.ResourceLocation;
+
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 
-import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.ResourceLocation;
 import stevesaddons.helpers.Config;
 import stevesaddons.helpers.LocalizationHelper;
 import stevesaddons.items.ItemSFMDrive;
 import stevesaddons.network.MessageHandler;
 import stevesaddons.network.message.SFMDriveSyncMessage;
 import vswe.stevesfactory.CollisionHelper;
-
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.util.Base64;
 
 public class GuiSFMDrive extends GuiScreen {
 
@@ -51,11 +51,13 @@ public class GuiSFMDrive extends GuiScreen {
     private int guiLeft, guiTop;
 
     private String status = "";
-    private ItemStack stack;
+    private final ItemStack stack;
+    private final String playerName;
 
-    public GuiSFMDrive(ItemStack stack) {
+    public GuiSFMDrive(ItemStack stack, String playerName) {
         this.stack = stack;
         this.fontRenderer = Minecraft.getMinecraft().fontRenderer;
+        this.playerName = playerName;
     }
 
     @Override
@@ -101,36 +103,24 @@ public class GuiSFMDrive extends GuiScreen {
         fontRenderer.drawString(status, x, 16, 0x000000);
     }
 
-    private void buttonHelper(int index)
-    {
+    private void buttonHelper(int index) {
         int x = BUTTON_BASE_X + (BUTTON_SIZE + BUTTON_GAP) * index;
         boolean hovered = indexedInBounds(index, mouseX, mouseY);
 
-        drawRect(
-            x,
-            BUTTON_BASE_Y,
-            x+BUTTON_SIZE,
-            BUTTON_BASE_Y+BUTTON_SIZE,
-            hovered?0xff575757:0xff676767);
+        drawRect(x, BUTTON_BASE_Y, x + BUTTON_SIZE, BUTTON_BASE_Y + BUTTON_SIZE, hovered ? 0xff575757 : 0xff676767);
 
         drawRect(
-            x+1,
-            BUTTON_BASE_Y+1,
-            x+BUTTON_SIZE-1,
-            BUTTON_BASE_Y+BUTTON_SIZE-1,
-            hovered?0xff8d8d8d:0xff9d9d9d);
+                x + 1,
+                BUTTON_BASE_Y + 1,
+                x + BUTTON_SIZE - 1,
+                BUTTON_BASE_Y + BUTTON_SIZE - 1,
+                hovered ? 0xff8d8d8d : 0xff9d9d9d);
 
-        drawTexturedModalRect(
-            x,
-            BUTTON_BASE_Y,
-            ICON_BASE_X+ICON_SIZE*index,
-            ICON_BASE_Y,
-            ICON_SIZE,
-            ICON_SIZE
-        );
+        drawTexturedModalRect(x, BUTTON_BASE_Y, ICON_BASE_X + ICON_SIZE * index, ICON_BASE_Y, ICON_SIZE, ICON_SIZE);
     }
 
     private static final int LABEL_GAP = 3;
+
     private void drawButtonLabel(int index, String label) {
         int centerX = BUTTON_BASE_X + (BUTTON_SIZE + BUTTON_GAP) * index + BUTTON_SIZE / 2;
         int y = BUTTON_BASE_Y + BUTTON_SIZE + LABEL_GAP;
@@ -150,31 +140,21 @@ public class GuiSFMDrive extends GuiScreen {
         mouseX = i - (width - GUI_WIDTH) / 2;
         mouseY = j - (height - GUI_HEIGHT) / 2;
 
-        if (Mouse.getEventButtonState() && Mouse.getEventButton() == 0)
-        {
-            if(indexedInBounds(BUTTON_IMPORT_INDEX, mouseX, mouseY)) {
+        if (Mouse.getEventButtonState() && Mouse.getEventButton() == 0) {
+            if (indexedInBounds(BUTTON_IMPORT_INDEX, mouseX, mouseY)) {
                 handleImportFromClipboard();
-            }
-            else if (indexedInBounds(BUTTON_EXPORT_INDEX, mouseX, mouseY)) {
+            } else if (indexedInBounds(BUTTON_EXPORT_INDEX, mouseX, mouseY)) {
                 handleExportToClipboard();
-            }
-            else if (indexedInBounds(BUTTON_CLEAR_INDEX, mouseX, mouseY)) {
+            } else if (indexedInBounds(BUTTON_CLEAR_INDEX, mouseX, mouseY)) {
                 handleClearData();
             }
         }
     }
 
-    private boolean indexedInBounds(int index, int mouseX, int mouseY)
-    {
+    private boolean indexedInBounds(int index, int mouseX, int mouseY) {
         int x = BUTTON_BASE_X + (BUTTON_SIZE + BUTTON_GAP) * index;
 
-        return CollisionHelper.inBounds(
-            x,
-            BUTTON_BASE_Y,
-            BUTTON_SIZE,
-            BUTTON_SIZE,
-            mouseX,
-            mouseY);
+        return CollisionHelper.inBounds(x, BUTTON_BASE_Y, BUTTON_SIZE, BUTTON_SIZE, mouseX, mouseY);
     }
 
     private void handleImportFromClipboard() {
@@ -185,7 +165,8 @@ public class GuiSFMDrive extends GuiScreen {
                 return;
             }
 
-            NBTTagCompound driveData = createDriveData(CompressedStreamTools.readCompressed(new ByteArrayInputStream(data)));
+            NBTTagCompound driveData = createDriveData(
+                    CompressedStreamTools.readCompressed(new ByteArrayInputStream(data)));
 
             stack.setTagCompound(driveData);
             MessageHandler.INSTANCE.sendToServer(new SFMDriveSyncMessage(driveData, false));
@@ -196,7 +177,9 @@ public class GuiSFMDrive extends GuiScreen {
     }
 
     private void handleExportToClipboard() {
-        if(!ItemSFMDrive.validateNBT(stack)) {
+        stack.getTagCompound().setString("Author", playerName);
+
+        if (!ItemSFMDrive.validateNBT(stack)) {
             status = LocalizationHelper.translate("stevesaddons.gui.drive.status.emptyOrCorrupted");
             return;
         }
@@ -218,14 +201,13 @@ public class GuiSFMDrive extends GuiScreen {
         status = LocalizationHelper.translate("stevesaddons.gui.drive.status.driveCleared");
     }
 
-    public  NBTTagCompound getProgramData(){
+    public NBTTagCompound getProgramData() {
         if (!ItemSFMDrive.isValidDriveData(stack.getTagCompound())) {
             throw new IllegalArgumentException("Invalid SFM drive data");
         }
 
         NBTTagCompound programData = (NBTTagCompound) stack.getTagCompound().copy();
 
-        programData.removeTag("id");
         programData.removeTag("x");
         programData.removeTag("y");
         programData.removeTag("z");
@@ -241,20 +223,13 @@ public class GuiSFMDrive extends GuiScreen {
 
         if (id == null) {
             driveData.setString("id", "TileEntityMachineManagerName");
-        }
-        else {
-            driveData.setString("id",id);
+        } else {
+            driveData.setString("id", id);
         }
 
         driveData.setTag("ench", new NBTTagList());
 
         return driveData;
-    }
-
-
-    @Override
-    public void onGuiClosed() {
-        MessageHandler.INSTANCE.sendToServer(new SFMDriveSyncMessage(stack.getTagCompound(), false));
     }
 
     public static void bindTexture(ResourceLocation resource) {
