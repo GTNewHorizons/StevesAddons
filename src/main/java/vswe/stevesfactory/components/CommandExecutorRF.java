@@ -376,6 +376,8 @@ public class CommandExecutorRF extends CommandExecutor {
                     for (int val : menuContainer.getSelectedInventories()) {
                         if (val == i) {
                             List<Integer> selection = selected.getContainers();
+                            EnumSet<ConnectionBlockType> validTypes = ((ComponentMenuContainerTypes) selected
+                                    .getDeclaration().getMenus().get(1)).getValidTypes();
                             Iterator<Integer> i$1 = selection.iterator();
 
                             while (true) {
@@ -384,23 +386,17 @@ public class CommandExecutorRF extends CommandExecutor {
                                 }
 
                                 int selected1 = i$1.next();
-                                addContainer(
-                                        inventories,
-                                        ret,
-                                        selected1,
-                                        menuContainer,
-                                        type,
-                                        ((ComponentMenuContainerTypes) selected.getDeclaration().getMenus().get(1))
-                                                .getValidTypes());
+                                addContainer(inventories, ret, selected1, menuContainer, type, validTypes);
                             }
                         }
                     }
                 }
             }
 
+            EnumSet<ConnectionBlockType> allTypes = EnumSet.allOf(ConnectionBlockType.class);
             for (i = 0; i < menuContainer.getSelectedInventories().size(); ++i) {
                 int var14 = menuContainer.getSelectedInventories().get(i) - VariableColor.values().length;
-                addContainer(inventories, ret, var14, menuContainer, type, EnumSet.allOf(ConnectionBlockType.class));
+                addContainer(inventories, ret, var14, menuContainer, type, allTypes);
             }
 
             if (ret.isEmpty()) {
@@ -790,6 +786,10 @@ public class CommandExecutorRF extends CommandExecutor {
     }
 
     private void getLiquids(ComponentMenu componentMenu, List<SlotInventoryHolder> tanks) {
+        // Neighbouring tanks mostly hold the same fluid, so remember the last lookup
+        Fluid lastFluid = null;
+        Setting lastSetting = null;
+
         for (SlotInventoryHolder tank : tanks) {
             ComponentMenuStuff menuItem = (ComponentMenuStuff) componentMenu;
             if (tank.getTile() instanceof IHiddenTank) {
@@ -843,15 +843,15 @@ public class CommandExecutorRF extends CommandExecutor {
                                         FluidStack var23 = fluidTankInfo.fluid;
                                         if (var23 != null) {
                                             var23 = var23.copy();
-                                            Setting var24 = this.isLiquidValid(componentMenu, var23);
-                                            this.addLiquidToBuffer(menuItem, tank, var24, var23, side);
+                                            if (var23.getFluid() != lastFluid) {
+                                                lastFluid = var23.getFluid();
+                                                lastSetting = this.isLiquidValid(componentMenu, var23);
+                                            }
+                                            this.addLiquidToBuffer(menuItem, tank, lastSetting, var23, side);
                                         }
                                     }
                                 }
                             }
-
-                            arr$ = tank.getTank().getTankInfo(ForgeDirection.VALID_DIRECTIONS[side]);
-                            len$ = arr$.length;
 
                             for (i$3 = 0; i$3 < len$; ++i$3) {
                                 fluidTankInfo = arr$[i$3];
@@ -1068,6 +1068,9 @@ public class CommandExecutorRF extends CommandExecutor {
     private void insertLiquids(ComponentMenu componentMenu, List<SlotInventoryHolder> tanks) {
         ComponentMenuStuff menuItem = (ComponentMenuStuff) componentMenu;
         ArrayList<OutputLiquidCounter> outputCounters = new ArrayList<OutputLiquidCounter>();
+        // The buffer mostly holds runs of the same fluid, so remember the last lookup
+        Fluid lastFluid = null;
+        Setting setting = null;
 
         for (SlotInventoryHolder tankHolder : tanks) {
             if (!tankHolder.isShared()) {
@@ -1082,7 +1085,10 @@ public class CommandExecutorRF extends CommandExecutor {
                 while (liquidIterator.hasNext()) {
                     StackTankHolder holder = liquidIterator.next();
                     FluidStack fluidStack = holder.getFluidStack();
-                    Setting setting = this.isLiquidValid(componentMenu, fluidStack);
+                    if (fluidStack.getFluid() != lastFluid) {
+                        lastFluid = fluidStack.getFluid();
+                        setting = this.isLiquidValid(componentMenu, fluidStack);
+                    }
                     if (menuItem.useWhiteList() != (setting == null)
                             || setting != null && setting.isLimitedByAmount()) {
                         OutputLiquidCounter outputLiquidCounter = null;
@@ -1107,6 +1113,11 @@ public class CommandExecutorRF extends CommandExecutor {
                         for (SlotSideTarget slot : tankHolder.getValidSlots().values()) {
 
                             for (int side : slot.getSides()) {
+                                // Amount limit reached, no need to try filling
+                                if (liquidBufferElement.retrieveItemCount(1) <= 0
+                                        || outputLiquidCounter.retrieveItemCount(1) <= 0) {
+                                    break;
+                                }
                                 FluidStack temp = fluidStack.copy();
                                 temp.amount = holder.getSizeLeft();
                                 int amount = tank.fill(ForgeDirection.VALID_DIRECTIONS[side], temp, false);
