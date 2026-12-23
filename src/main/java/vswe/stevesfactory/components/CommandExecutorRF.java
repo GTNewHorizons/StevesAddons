@@ -48,6 +48,7 @@ public class CommandExecutorRF extends CommandExecutor {
 
     private static final int BATCH_STACKS = 64;
     private static final int MAX_BATCHES = 64;
+    private static final int MAX_BUSES = 8;
     private TileEntityManager manager;
     private List<RFBufferElement> rfBuffer;
     private List<CraftingBufferFluidElement> craftingBufferHigh;
@@ -1155,7 +1156,37 @@ public class CommandExecutorRF extends CommandExecutor {
             if (resource.amount > 0) source.getTank().drain(source.getSide(), resource, true);
             return resource.amount;
         }
+        if (target instanceof INetworkTank
+                && source.getTank().fill(source.getSide(), resource.copy(), false) < amount) {
+            return moveLiquidOneWay(source, target, side, amount);
+        }
+        return drainInto(source, target, side, amount);
+    }
 
+    /**
+     * For a source that takes nothing back. A network promises the room of a tank once for every storage bus on it, so
+     * this only moves what fits even if there are {@link #MAX_BUSES} of them, and then asks again.
+     *
+     * @return how much was moved
+     */
+    private static int moveLiquidOneWay(StackTankHolder source, IFluidHandler target, ForgeDirection side, int amount) {
+        int moved = 0;
+        for (int i = 0; i < MAX_BATCHES && moved < amount; i++) {
+            FluidStack resource = source.getFluidStack().copy();
+            resource.amount = (int) Math.min((long) (amount - moved) * MAX_BUSES, Integer.MAX_VALUE);
+            int promised = target.fill(side, resource, false);
+            if (promised <= 0) break;
+            int batch = drainInto(source, target, side, Math.min(amount - moved, Math.max(promised / MAX_BUSES, 1)));
+            if (batch <= 0) break;
+            moved += batch;
+        }
+        return moved;
+    }
+
+    /** @return how much was moved */
+    private static int drainInto(StackTankHolder source, IFluidHandler target, ForgeDirection side, int amount) {
+        FluidStack resource = source.getFluidStack().copy();
+        resource.amount = amount;
         resource = source.getTank().drain(source.getSide(), resource, true);
         if (resource == null || resource.amount <= 0) return 0;
         int drained = resource.amount;
