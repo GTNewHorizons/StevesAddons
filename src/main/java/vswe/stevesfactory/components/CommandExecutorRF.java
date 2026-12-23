@@ -36,7 +36,6 @@ import stevesaddons.components.ComponentMenuTriggered;
 import stevesaddons.components.EnergyFacingHolder;
 import stevesaddons.components.RFBufferElement;
 import stevesaddons.helpers.StevesEnum;
-import stevesaddons.tileentities.TileEntityRFNode;
 import vswe.stevesfactory.blocks.ConnectionBlock;
 import vswe.stevesfactory.blocks.ConnectionBlockType;
 import vswe.stevesfactory.blocks.TileEntityCreative;
@@ -302,8 +301,8 @@ public class CommandExecutorRF extends CommandExecutor {
                     case 19:
                         List<SlotInventoryHolder> conditionStorage = this.getRFStorage(command.getMenus().get(0));
                         if (conditionStorage != null) {
-                            this.getValidRFStorage(command.getMenus().get(1), conditionStorage);
                             if (this.searchForPower(
+                                    (ComponentMenuTargetRF) command.getMenus().get(1),
                                     (ComponentMenuRFCondition) command.getMenus().get(2),
                                     conditionStorage)) {
                                 this.executeChildCommands(command, EnumSet.of(ConnectionOption.CONDITION_TRUE));
@@ -493,43 +492,29 @@ public class CommandExecutorRF extends CommandExecutor {
         }
     }
 
-    private void getValidRFStorage(ComponentMenu componentMenu, List<SlotInventoryHolder> cells) {
-        ComponentMenuTargetRF menuTarget = (ComponentMenuTargetRF) componentMenu;
-        List<SlotInventoryHolder> result = new ArrayList<SlotInventoryHolder>();
-        for (SlotInventoryHolder cell1 : cells) {
-            IEnergyConnection cell = (IEnergyConnection) cell1.getTile();
-            if (cell == null || cell1.getTile() instanceof TileEntityRFNode) continue;
-            if (cell instanceof IEnergyReceiver || cell instanceof IEnergyProvider) {
-                for (int side = 0; side < ComponentMenuTarget.directions.length; ++side) {
-                    if (menuTarget.isActive(side)) {
-                        if (cell.canConnectEnergy(ForgeDirection.getOrientation(side))) {
-                            result.add(cell1);
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-        cells = result;
+    private boolean searchForPower(ComponentMenuTargetRF menuTarget, ComponentMenuRFCondition componentMenu,
+            List<SlotInventoryHolder> cells) {
+        List<Integer> validSides = getValidSides(menuTarget);
+        long total = 0;
+        for (SlotInventoryHolder cell : cells) total += getStoredRF(cell.getTile(), validSides);
+        return (total < componentMenu.getAmount()) == componentMenu.isLessThan();
     }
 
-    private boolean searchForPower(ComponentMenuRFCondition componentMenu, List<SlotInventoryHolder> cells) {
-        int total = 0;
-        for (SlotInventoryHolder cell1 : cells) {
-            IEnergyConnection cell = (IEnergyConnection) cell1.getTile();
-            if (cell instanceof IEnergyReceiver || cell instanceof IEnergyProvider) {
-                for (ForgeDirection dir : ForgeDirection.VALID_DIRECTIONS) {
-                    int stored;
-                    if (cell instanceof IEnergyReceiver) stored = ((IEnergyReceiver) cell).getEnergyStored(dir);
-                    else stored = ((IEnergyProvider) cell).getEnergyStored(dir);
-                    if (stored > 0) {
-                        total += stored;
-                        break;
-                    }
-                }
-            }
+    /**
+     * Every side can show the same energy, so only the first valid one that has some is used. Without any selected side
+     * all of them are valid, whether they connect or not: the menu starts like that.
+     */
+    private static int getStoredRF(TileEntity tile, List<Integer> validSides) {
+        if (!(tile instanceof IEnergyConnection)) return 0;
+        for (ForgeDirection dir : ForgeDirection.VALID_DIRECTIONS) {
+            boolean valid = validSides.contains(dir.ordinal()) && ((IEnergyConnection) tile).canConnectEnergy(dir);
+            if (!valid && !validSides.isEmpty()) continue;
+            int stored = 0;
+            if (tile instanceof IEnergyReceiver) stored = ((IEnergyReceiver) tile).getEnergyStored(dir);
+            else if (tile instanceof IEnergyProvider) stored = ((IEnergyProvider) tile).getEnergyStored(dir);
+            if (stored > 0) return stored;
         }
-        return (total < componentMenu.getAmount()) == componentMenu.isLessThan();
+        return 0;
     }
 
     private void getInputRF(ComponentMenu componentMenu, List<SlotInventoryHolder> inputStorage) {
