@@ -177,12 +177,12 @@ public class GuiSFMDrive extends GuiScreen {
     }
 
     private void handleExportToClipboard() {
-        stack.getTagCompound().setString("Author", playerName);
-
         if (!ItemSFMDrive.validateNBT(stack)) {
             status = LocalizationHelper.translate("stevesaddons.gui.drive.status.emptyOrCorrupted");
             return;
         }
+
+        stack.getTagCompound().setString("Author", playerName);
 
         try {
             NBTTagCompound program = getProgramData();
