@@ -55,7 +55,7 @@ public class BlockRegistry {
             ItemStack cable = new ItemStack(ModBlocks.blockCable);
             ItemStack fluix = new ItemStack(quartz, 1, 12);
             ItemStack certus = new ItemStack(quartz, 1, 10);
-            Block fluidBlock = GameRegistry.findBlock("extracells", "ecbaseblock");
+            Block fluidBlock = GameRegistry.findBlock("ae2fc", "fluid_interface");
             GameRegistry.addRecipe(
                     new ItemStack(cableAENode),
                     "FRQ",

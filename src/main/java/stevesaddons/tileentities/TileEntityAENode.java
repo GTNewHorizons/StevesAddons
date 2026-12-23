@@ -28,7 +28,6 @@ import appeng.api.util.AECableType;
 import appeng.api.util.AEColor;
 import appeng.api.util.DimensionalCoord;
 import cpw.mods.fml.common.FMLCommonHandler;
-import cpw.mods.fml.common.Optional;
 import stevesaddons.api.IHiddenInventory;
 import stevesaddons.api.IHiddenTank;
 import stevesaddons.components.AEItemBufferElement;
@@ -48,7 +47,6 @@ import vswe.stevesfactory.components.SlotInventoryHolder;
 import vswe.stevesfactory.components.SlotStackInventoryHolder;
 import vswe.stevesfactory.components.StackTankHolder;
 
-@Optional.Interface(iface = "stevesaddons.api.IHiddenTank", modid = "extracells")
 public class TileEntityAENode extends TileEntityClusterElement
         implements IGridHost, IActionHost, IHiddenInventory, IHiddenTank {
 
