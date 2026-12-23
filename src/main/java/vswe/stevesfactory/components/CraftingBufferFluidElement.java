@@ -288,11 +288,11 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
                 for (Iterator<FluidElement> fluidItr = fluids.iterator(); fluidItr.hasNext();) {
                     FluidElement fluidElement = fluidItr.next();
                     if (tank.getFluidStack().isFluidEqual(fluidElement.fluid)) {
-                        int maxAmount = liquidBufferElement.retrieveItemCount(fluidElement.amountToFind);
+                        int maxAmount = getAllowed(liquidBufferElement, ingredients, fluidElement.amountToFind);
                         maxAmount = getDrainable(tank, Math.min(maxAmount, tank.getSizeLeft()));
                         if (maxAmount <= 0) continue;
                         fluidElement.amountToFind -= maxAmount;
-                        ingredients.add(new FluidIngredient(tank, maxAmount));
+                        ingredients.add(new FluidIngredient(liquidBufferElement, tank, maxAmount));
                         if (fluidElement.amountToFind == 0) {
                             fluidItr.remove();
                             for (int i : fluidElement.slots) foundItems.put(i, fluidElement.bucket);
@@ -303,6 +303,15 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
                 if (tank.getSizeLeft() == 0) itr.remove();
             }
         }
+    }
+
+    /** The limit of an input counts for all of its tanks, so what this craft already takes from them is included. */
+    private static int getAllowed(LiquidBufferElement element, List<FluidIngredient> ingredients, int amount) {
+        int taken = 0;
+        for (FluidIngredient ingredient : ingredients) {
+            if (ingredient.element == element) taken += ingredient.amount;
+        }
+        return element.retrieveItemCount(taken + amount) - taken;
     }
 
     /** A tank can show a fluid that it doesn't let out, for example the input of a machine. */
@@ -352,6 +361,7 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
         for (int i = 0; i < drained.size(); i++) {
             FluidIngredient fluid = fluids.get(i);
             if (complete) {
+                fluid.element.decreaseStackSize(fluid.amount);
                 fluid.tank.reduceAmount(fluid.amount);
             } else if (drained.get(i) != null) {
                 fluid.tank.getTank().fill(fluid.tank.getSide(), drained.get(i), true);
@@ -398,10 +408,12 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
 
     private static class FluidIngredient {
 
+        private final LiquidBufferElement element;
         private final StackTankHolder tank;
         private final int amount;
 
-        private FluidIngredient(StackTankHolder tank, int amount) {
+        private FluidIngredient(LiquidBufferElement element, StackTankHolder tank, int amount) {
+            this.element = element;
             this.tank = tank;
             this.amount = amount;
         }
