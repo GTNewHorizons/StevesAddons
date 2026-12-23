@@ -21,9 +21,6 @@ import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.FluidTankInfo;
 import net.minecraftforge.fluids.IFluidHandler;
 
-import com.google.common.collect.HashMultimap;
-import com.google.common.collect.Multimap;
-
 import cofh.api.energy.IEnergyConnection;
 import cofh.api.energy.IEnergyProvider;
 import cofh.api.energy.IEnergyReceiver;
@@ -60,8 +57,6 @@ import vswe.stevesfactory.network.DataWriter;
 import vswe.stevesfactory.settings.Settings;
 
 public class StevesHooks implements Hooks {
-
-    public static final Multimap<TileEntityManager, FlowComponent> delayedRegistry = HashMultimap.create();
 
     @Override
     public void addCopyButton(final TileEntityManager manager) {
@@ -320,36 +315,21 @@ public class StevesHooks implements Hooks {
                 || pattern.matcher(getContentString(tileEntity)).find();
     }
 
-    public static void registerTicker(FlowComponent component, ComponentMenuTriggered menu) {
-        if (!getRegistry(menu).containsEntry(component.getManager(), component)) {
-            getRegistry(menu).put(component.getManager(), component);
-        }
-    }
-
     @Override
     public void tickTriggers(TileEntityManager manager) {
-        tick(delayedRegistry.get(manager));
-    }
-
-    private static void tick(Collection<FlowComponent> triggers) {
-        if (triggers == null) return;
-        List<FlowComponent> toRemove = new ArrayList<>(triggers.size());
-        for (FlowComponent component : triggers) {
-            ComponentMenuTriggered toTrigger = (ComponentMenuTriggered) component.getMenus().get(6);
-            if (toTrigger.isVisible()) {
-                toTrigger.tick();
-                if (toTrigger.remove()) toRemove.add(component);
-            } else {
-                toRemove.add(component);
+        // Collected first, a delay that gets started by another one only counts from the next tick
+        List<ComponentMenuTriggered> running = null;
+        for (FlowComponent component : manager.getFlowItems()) {
+            if (component.getType() != ComponentType.TRIGGER) continue;
+            ComponentMenuTriggered trigger = (ComponentMenuTriggered) component.getMenus().get(6);
+            if (trigger.isRunning()) {
+                if (running == null) running = new ArrayList<>();
+                running.add(trigger);
             }
         }
 
-        if (!toRemove.isEmpty()) {
-            triggers.removeAll(toRemove);
+        if (running != null) {
+            for (ComponentMenuTriggered trigger : running) trigger.tick();
         }
-    }
-
-    private static Multimap<TileEntityManager, FlowComponent> getRegistry(ComponentMenuTriggered menu) {
-        return delayedRegistry;
     }
 }

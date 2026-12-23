@@ -5,7 +5,6 @@ import java.util.List;
 
 import net.minecraft.nbt.NBTTagCompound;
 
-import stevesaddons.asm.StevesHooks;
 import stevesaddons.helpers.StevesEnum;
 import vswe.stevesfactory.components.ConnectionOption;
 import vswe.stevesfactory.components.FlowComponent;
@@ -131,7 +130,6 @@ public class ComponentMenuDelayed extends ComponentMenuTriggered {
     @Override
     public void readFromNBT(NBTTagCompound nbtTagCompound, int version, boolean pickup) {
         super.readFromNBT(nbtTagCompound, version, pickup);
-        if (this.isVisible() && this.counter >= 0) StevesHooks.registerTicker(getParent(), this);
         buttonList.setSelectedOption(nbtTagCompound.getBoolean(NBT_RESTART) ? 0 : 1);
     }
 
@@ -166,18 +164,8 @@ public class ComponentMenuDelayed extends ComponentMenuTriggered {
     }
 
     @Override
-    public boolean remove() {
-        return counter < 0;
-    }
-
-    @Override
     public void writeToNBT(NBTTagCompound nbtTagCompound, boolean pickup) {
         super.writeToNBT(nbtTagCompound, pickup);
         nbtTagCompound.setBoolean(NBT_RESTART, buttonList.getSelectedOption() == 0);
-    }
-
-    @Override
-    protected void resetCounter() {
-        counter = -1;
     }
 }
