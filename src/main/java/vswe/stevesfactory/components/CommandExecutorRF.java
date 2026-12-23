@@ -1133,6 +1133,8 @@ public class CommandExecutorRF extends CommandExecutor {
      */
     static boolean isTaken(SlotStackInventoryHolder holder) {
         IInventory inventory = holder.getInventory();
+        // It never has anything in its slot, the items come from the settings of the command
+        if (inventory instanceof TileEntityCreative) return false;
         ItemStack inSlot = inventory.getStackInSlot(holder.getSlot());
         // Some inventories return a new copy every time, that says nothing
         return inSlot != holder.getItemStack()
