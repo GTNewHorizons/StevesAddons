@@ -31,6 +31,7 @@ import cpw.mods.fml.common.FMLCommonHandler;
 import stevesaddons.api.IHiddenInventory;
 import stevesaddons.api.IHiddenTank;
 import stevesaddons.components.AEItemBufferElement;
+import stevesaddons.components.AdvancedConditionSettingChecker;
 import stevesaddons.helpers.AEHelper;
 import stevesaddons.registry.BlockRegistry;
 import vswe.stevesfactory.blocks.ClusterMethodRegistration;
@@ -39,6 +40,7 @@ import vswe.stevesfactory.components.CommandExecutorRF;
 import vswe.stevesfactory.components.ComponentMenuStuff;
 import vswe.stevesfactory.components.ConditionSettingChecker;
 import vswe.stevesfactory.components.FlowComponent;
+import vswe.stevesfactory.components.FuzzyMode;
 import vswe.stevesfactory.components.ItemBufferElement;
 import vswe.stevesfactory.components.ItemSetting;
 import vswe.stevesfactory.components.LiquidBufferElement;
@@ -255,16 +257,24 @@ public class TileEntityAENode extends TileEntityClusterElement
     public void isItemValid(Collection<Setting> settings,
             Map<Integer, ConditionSettingChecker> conditionSettingCheckerMap) {
         for (Setting setting : settings) {
-            ItemStack stack = AEHelper.find(getNode(), ((ItemSetting) setting).getItem());
-            if (stack != null) {
+            int amount = getStoredAmount((ItemSetting) setting);
+            if (amount > 0) {
                 ConditionSettingChecker conditionSettingChecker = conditionSettingCheckerMap.get(setting.getId());
                 if (conditionSettingChecker == null) {
-                    conditionSettingCheckerMap
-                            .put(setting.getId(), conditionSettingChecker = new ConditionSettingChecker(setting));
+                    conditionSettingCheckerMap.put(
+                            setting.getId(),
+                            conditionSettingChecker = new AdvancedConditionSettingChecker(setting));
                 }
-                conditionSettingChecker.addCount(stack.stackSize);
+                conditionSettingChecker.addCount(amount);
             }
         }
+    }
+
+    private int getStoredAmount(ItemSetting setting) {
+        if (setting.getFuzzyMode() != FuzzyMode.PRECISE) return getExistingStackSize(setting);
+        // No need to go through the whole network for a single item
+        ItemStack stack = AEHelper.find(getNode(), setting.getItem());
+        return stack == null ? 0 : stack.stackSize;
     }
 
     @Override

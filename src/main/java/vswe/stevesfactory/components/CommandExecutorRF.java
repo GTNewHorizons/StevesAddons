@@ -26,6 +26,7 @@ import powercrystals.minefactoryreloaded.api.IDeepStorageUnit;
 import stevesaddons.api.IHiddenInventory;
 import stevesaddons.api.IHiddenTank;
 import stevesaddons.api.IReservable;
+import stevesaddons.components.AdvancedConditionSettingChecker;
 import stevesaddons.components.AdvancedOutputItemCounter;
 import stevesaddons.components.AdvancedOutputLiquidCounter;
 import stevesaddons.components.AdvancedSlotInventoryHolder;
@@ -1258,7 +1259,7 @@ public class CommandExecutorRF extends CommandExecutor {
                         if (conditionSettingChecker == null) {
                             conditionSettingCheckerMap.put(
                                     setting.getId(),
-                                    conditionSettingChecker = new ConditionSettingChecker(setting));
+                                    conditionSettingChecker = new AdvancedConditionSettingChecker(setting));
                         }
 
                         conditionSettingChecker.addCount(itemStack.stackSize);
@@ -1298,7 +1299,7 @@ public class CommandExecutorRF extends CommandExecutor {
                                     if (conditionSettingChecker == null) {
                                         conditionSettingCheckerMap.put(
                                                 setting.getId(),
-                                                conditionSettingChecker = new ConditionSettingChecker(setting));
+                                                conditionSettingChecker = new AdvancedConditionSettingChecker(setting));
                                     }
 
                                     conditionSettingChecker.addCount(var18.amount);
