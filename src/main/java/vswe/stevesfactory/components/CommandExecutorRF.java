@@ -1046,7 +1046,7 @@ public class CommandExecutorRF extends CommandExecutor {
                                     }
 
                                     itemBufferElement.decreaseStackSize(moveCount);
-                                    outputItemCounter.modifyStackSize(moveCount);
+                                    outputItemCounter.modifyStackSize(moveCount, moveCount);
                                     itemInSlot.stackSize += moveCount;
                                     subElement.reduceAmount(moveCount);
                                     if (newItem) {
@@ -1096,15 +1096,16 @@ public class CommandExecutorRF extends CommandExecutor {
         ItemStack toInsert = itemStack.copy();
         toInsert.stackSize = moveCount;
         ItemStack rest = network.insertItemStack(toInsert);
+        int taken = moveCount;
         if (rest != null) {
             moveCount -= rest.stackSize;
-            release(subElement, rest);
-            if (moveCount <= 0) return false;
+            taken = moveCount + release(subElement, rest);
+            if (taken <= 0) return false;
         }
 
-        element.decreaseStackSize(moveCount);
-        outputCounter.modifyStackSize(moveCount);
-        subElement.reduceAmount(moveCount);
+        element.decreaseStackSize(taken);
+        outputCounter.modifyStackSize(moveCount, taken);
+        subElement.reduceAmount(taken);
         boolean done = subElement.getSizeLeft() == 0;
         if (done) {
             subElement.remove();
@@ -1114,11 +1115,14 @@ public class CommandExecutorRF extends CommandExecutor {
         return !done && moveCount == batch;
     }
 
-    private void release(IItemBufferSubElement subElement, ItemStack rest) {
-        if (!(subElement instanceof IReservable)) return;
+    /** @return how many items were not taken back and had to be dropped */
+    private int release(IItemBufferSubElement subElement, ItemStack rest) {
+        if (!(subElement instanceof IReservable)) return 0;
         ItemStack refused = rest.copy();
         refused.stackSize = ((IReservable) subElement).release(rest.stackSize);
+        int dropped = refused.stackSize;
         CraftingBufferFluidElement.dropItems(this.manager, refused);
+        return dropped;
     }
 
     private static int reserve(IItemBufferSubElement subElement, int amount) {
@@ -1145,7 +1149,7 @@ public class CommandExecutorRF extends CommandExecutor {
     }
 
     /** @return how much was moved */
-    private static int moveLiquid(StackTankHolder source, IFluidHandler target, ForgeDirection side, int amount) {
+    private int moveLiquid(StackTankHolder source, IFluidHandler target, ForgeDirection side, int amount) {
         FluidStack resource = source.getFluidStack().copy();
         resource.amount = amount;
         if (target instanceof INetworkTank && !(source.getTank() instanceof INetworkTank)) {
@@ -1169,22 +1173,27 @@ public class CommandExecutorRF extends CommandExecutor {
      *
      * @return how much was moved
      */
-    private static int moveLiquidOneWay(StackTankHolder source, IFluidHandler target, ForgeDirection side, int amount) {
+    private int moveLiquidOneWay(StackTankHolder source, IFluidHandler target, ForgeDirection side, int amount) {
         int moved = 0;
         for (int i = 0; i < MAX_BATCHES && moved < amount; i++) {
             FluidStack resource = source.getFluidStack().copy();
             resource.amount = (int) Math.min((long) (amount - moved) * MAX_BUSES, Integer.MAX_VALUE);
             int promised = target.fill(side, resource, false);
             if (promised <= 0) break;
-            int batch = drainInto(source, target, side, Math.min(amount - moved, Math.max(promised / MAX_BUSES, 1)));
-            if (batch <= 0) break;
-            moved += batch;
+            int batch = Math.min(amount - moved, Math.max(promised / MAX_BUSES, 1));
+            int filled = drainInto(source, target, side, batch);
+            moved += filled;
+            if (filled < batch) break;
         }
         return moved;
     }
 
-    /** @return how much was moved */
-    private static int drainInto(StackTankHolder source, IFluidHandler target, ForgeDirection side, int amount) {
+    /**
+     * Fluid that fits nowhere is dropped and taken off the source.
+     *
+     * @return how much was moved
+     */
+    private int drainInto(StackTankHolder source, IFluidHandler target, ForgeDirection side, int amount) {
         FluidStack resource = source.getFluidStack().copy();
         resource.amount = amount;
         resource = source.getTank().drain(source.getSide(), resource, true);
@@ -1194,7 +1203,12 @@ public class CommandExecutorRF extends CommandExecutor {
         if (filled >= drained || !(target instanceof INetworkTank)) return drained;
         FluidStack rest = source.getFluidStack().copy();
         rest.amount = drained - filled;
-        source.getTank().fill(source.getSide(), rest, true);
+        rest.amount -= source.getTank().fill(source.getSide(), rest.copy(), true);
+        if (rest.amount > 0) {
+            source.reduceAmount(rest.amount);
+            ItemStack packet = CraftingBufferFluidElement.toPacket(rest);
+            if (packet != null) CraftingBufferFluidElement.dropItems(this.manager, packet);
+        }
         return filled;
     }
 
@@ -1257,10 +1271,12 @@ public class CommandExecutorRF extends CommandExecutor {
                                 amount = liquidBufferElement.retrieveItemCount(amount);
                                 amount = outputLiquidCounter.retrieveItemCount(amount);
                                 if (amount > 0) {
+                                    int sizeLeft = holder.getSizeLeft();
                                     amount = moveLiquid(holder, tank, ForgeDirection.VALID_DIRECTIONS[side], amount);
-                                    if (amount > 0) {
-                                        liquidBufferElement.decreaseStackSize(amount);
-                                        outputLiquidCounter.modifyStackSize(amount);
+                                    int taken = amount + sizeLeft - holder.getSizeLeft();
+                                    if (taken > 0) {
+                                        liquidBufferElement.decreaseStackSize(taken);
+                                        outputLiquidCounter.modifyStackSize(amount, taken);
                                         holder.reduceAmount(amount);
                                         if (holder.getSizeLeft() == 0) {
                                             liquidIterator.remove();

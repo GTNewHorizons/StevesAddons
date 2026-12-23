@@ -87,11 +87,12 @@ public class AdvancedOutputItemCounter {
         }
     }
 
-    public void modifyStackSize(int itemsToMove) {
+    /** @param taken how much left the buffer, more than what was inserted if some of it had to be dropped */
+    public void modifyStackSize(int inserted, int taken) {
         if (this.useWhiteList) {
-            this.currentInventoryStackSize += itemsToMove;
+            this.currentInventoryStackSize += inserted;
         } else {
-            this.currentBufferStackSize -= itemsToMove;
+            this.currentBufferStackSize -= taken;
         }
     }
 }

@@ -79,11 +79,12 @@ public class AdvancedOutputLiquidCounter {
         return (int) Math.max(Math.min(allowed, desiredItemCount), 0);
     }
 
-    public void modifyStackSize(int itemsToMove) {
+    /** @param taken how much left the buffer, more than what was inserted if some of it had to be dropped */
+    public void modifyStackSize(int inserted, int taken) {
         if (useWhiteList) {
-            currentTankTransferSize += itemsToMove;
+            currentTankTransferSize += inserted;
         } else {
-            currentBufferTransferSize -= itemsToMove;
+            currentBufferTransferSize -= taken;
         }
     }
 }

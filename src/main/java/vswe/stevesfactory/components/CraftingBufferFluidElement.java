@@ -18,6 +18,9 @@ import net.minecraft.item.crafting.IRecipe;
 import net.minecraftforge.fluids.FluidContainerRegistry;
 import net.minecraftforge.fluids.FluidStack;
 
+import com.glodblock.github.common.item.ItemFluidPacket;
+
+import cpw.mods.fml.common.Loader;
 import stevesaddons.api.IHiddenInventory;
 import stevesaddons.api.IReservable;
 import vswe.stevesfactory.blocks.ConnectionBlockType;
@@ -158,6 +161,11 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
             item.motionZ = rand.nextGaussian() * SPEED_MULTIPLIER;
             manager.getWorldObj().spawnEntityInWorld(item);
         }
+    }
+
+    /** Fluid can't be dropped, but AE can turn a packet back into fluid. Null without AE's fluids. */
+    static ItemStack toPacket(FluidStack fluid) {
+        return Loader.isModLoaded("ae2fc") ? ItemFluidPacket.newStack(fluid) : null;
     }
 
     @Override
@@ -371,6 +379,7 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
             if (holder instanceof IReservable && ((IReservable) holder).release(1) > 0) {
                 ItemStack refused = holder.getItemStack().copy();
                 refused.stackSize = 1;
+                removeFromBuffer(items.get(i));
                 this.disposeOfExtraItem(refused);
             }
         }
@@ -392,7 +401,7 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
     }
 
     /** Drains all the fluids or none: tanks that share their content can each have promised the same fluid. */
-    private static boolean drainFluids(List<FluidIngredient> fluids) {
+    private boolean drainFluids(List<FluidIngredient> fluids) {
         List<FluidStack> drained = new ArrayList<FluidStack>();
         boolean complete = true;
         for (FluidIngredient fluid : fluids) {
@@ -410,10 +419,20 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
                 fluid.element.decreaseStackSize(fluid.amount);
                 fluid.tank.reduceAmount(fluid.amount);
             } else if (drained.get(i) != null) {
-                fluid.tank.getTank().fill(fluid.tank.getSide(), drained.get(i), true);
+                refund(fluid, drained.get(i));
             }
         }
         return complete;
+    }
+
+    private void refund(FluidIngredient ingredient, FluidStack fluid) {
+        StackTankHolder tank = ingredient.tank;
+        fluid.amount -= tank.getTank().fill(tank.getSide(), fluid.copy(), true);
+        if (fluid.amount <= 0) return;
+        ingredient.element.decreaseStackSize(fluid.amount);
+        tank.reduceAmount(fluid.amount);
+        ItemStack packet = toPacket(fluid);
+        if (packet != null) this.disposeOfExtraItem(packet);
     }
 
     private void takeItems() {
@@ -423,16 +442,19 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
                 this.containerItems.add(itemstack.getItem().getContainerItem(itemstack));
             }
 
-            item.element.decreaseStackSize(1);
-            item.holder.reduceAmount(1);
-            if (item.holder.getSizeLeft() == 0) {
-                item.holder.remove();
-                item.element.getSubElements().remove(item.holder);
-            }
-
+            removeFromBuffer(item);
             this.inventories.add(item.holder.getInventory());
         }
         this.itemsToTake.clear();
+    }
+
+    private static void removeFromBuffer(ItemIngredient item) {
+        item.element.decreaseStackSize(1);
+        item.holder.reduceAmount(1);
+        if (item.holder.getSizeLeft() <= 0) {
+            item.holder.remove();
+            item.element.getSubElements().remove(item.holder);
+        }
     }
 
     private static boolean isFilledBucket(CraftingSetting setting) {
