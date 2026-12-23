@@ -859,8 +859,7 @@ public class CommandExecutorRF extends CommandExecutor {
                                     boolean alreadyUsed = false;
 
                                     for (FluidTankInfo setting : tankInfos) {
-                                        if (FluidStack.areFluidStackTagsEqual(setting.fluid, fluidTankInfo.fluid)
-                                                && setting.capacity == fluidTankInfo.capacity) {
+                                        if (isSameTank(setting, fluidTankInfo)) {
                                             alreadyUsed = true;
                                         }
                                     }
@@ -890,6 +889,12 @@ public class CommandExecutorRF extends CommandExecutor {
                 }
             }
         }
+    }
+
+    /** Whether two sides show the same tank, so that it is only counted once. */
+    private static boolean isSameTank(FluidTankInfo first, FluidTankInfo second) {
+        if (first.capacity != second.capacity) return false;
+        return first.fluid == null ? second.fluid == null : first.fluid.isFluidStackIdentical(second.fluid);
     }
 
     private void addLiquidToBuffer(ComponentMenuStuff menuItem, SlotInventoryHolder tank, Setting setting,
@@ -1255,8 +1260,7 @@ public class CommandExecutorRF extends CommandExecutor {
                             boolean alreadyUsed = false;
 
                             for (FluidTankInfo setting : tankInfos) {
-                                if (FluidStack.areFluidStackTagsEqual(setting.fluid, fluidTankInfo.fluid)
-                                        && setting.capacity == fluidTankInfo.capacity) {
+                                if (isSameTank(setting, fluidTankInfo)) {
                                     alreadyUsed = true;
                                 }
                             }
