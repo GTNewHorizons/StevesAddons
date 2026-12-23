@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -585,45 +586,70 @@ public class CommandExecutorRF extends CommandExecutor {
         insertRF(validSides.toArray(new Integer[validSides.size()]), validOutputs, bufferSize);
     }
 
+    /**
+     * Shares the buffered RF evenly between the outputs. An output that takes less than its share is full or limited,
+     * so it is dropped and the rest goes to the others.
+     */
     private void insertRF(Integer[] directions, List<IEnergyReceiver> validOutputs, long bufferSize) {
-        for (Iterator<IEnergyReceiver> itr = validOutputs.iterator(); itr.hasNext();) {
-            IEnergyReceiver cell = itr.next();
-            int maxReceive = 0;
-            for (int side : directions) {
-                maxReceive = cell.receiveEnergy(ForgeDirection.getOrientation(side), Integer.MAX_VALUE, true);
-                if (maxReceive > 0) {
-                    break;
-                }
-            }
-            if (maxReceive == 0) itr.remove();
-        }
-        int inserted = validOutputs.size();
-        for (Iterator<IEnergyReceiver> itr = validOutputs.iterator(); itr.hasNext()
-                && !rfBuffer.isEmpty(); inserted--) {
-            IEnergyReceiver cell = itr.next();
-            int maxReceive = (int) (bufferSize / inserted);
-            for (int side : directions) {
-                int insert = cell.receiveEnergy(ForgeDirection.getOrientation(side), maxReceive, false);
-                if (insert > 0) {
-                    if (insert < maxReceive) itr.remove();
-                    removeRF(insert);
-                    bufferSize -= insert;
-                    break;
-                }
+        while (bufferSize > 0 && !validOutputs.isEmpty() && !rfBuffer.isEmpty()) {
+            int outputsLeft = validOutputs.size();
+            for (Iterator<IEnergyReceiver> itr = validOutputs.iterator(); itr.hasNext() && bufferSize > 0
+                    && !rfBuffer.isEmpty(); outputsLeft--) {
+                IEnergyReceiver cell = itr.next();
+                int share = (int) Math.min(Integer.MAX_VALUE, (bufferSize - 1) / outputsLeft + 1);
+                int inserted = transferRF(cell, directions, share);
+                if (inserted < share) itr.remove();
+                bufferSize -= inserted;
             }
         }
-        if (bufferSize > 0 && validOutputs.size() > 0 && !rfBuffer.isEmpty())
-            insertRF(directions, validOutputs, bufferSize);
     }
 
-    private void removeRF(int amount) {
-        int remove = amount / rfBuffer.size();
-        for (Iterator<RFBufferElement> itr = rfBuffer.iterator(); itr.hasNext();) {
-            int removed = itr.next().removeRF(remove);
-            if (removed < remove) itr.remove();
-            amount -= removed;
+    /**
+     * Moves up to amount RF into the receiver. The energy is taken out of the storages before it is inserted: what they
+     * report can count the same energy twice, so only what really came out may be given to the receiver.
+     */
+    private int transferRF(IEnergyReceiver receiver, Integer[] directions, int amount) {
+        for (int side : directions) {
+            ForgeDirection dir = ForgeDirection.getOrientation(side);
+            int accepted = Math.min(amount, receiver.receiveEnergy(dir, amount, true));
+            if (accepted > 0) {
+                Map<RFBufferElement, Integer> extracted = new LinkedHashMap<RFBufferElement, Integer>();
+                int total = extractRF(accepted, extracted);
+                if (total <= 0) return 0;
+                int inserted = receiver.receiveEnergy(dir, total, false);
+                if (inserted < total) refundRF(extracted, total - inserted);
+                return inserted;
+            }
         }
-        if (amount > 0 && remove > 0 && rfBuffer.size() > 0) removeRF(amount);
+        return 0;
+    }
+
+    /** Takes RF evenly from the buffered storages, dropping the ones that can't give any more. */
+    private int extractRF(int amount, Map<RFBufferElement, Integer> extracted) {
+        int left = amount;
+        while (left > 0 && !rfBuffer.isEmpty()) {
+            int share = (left - 1) / rfBuffer.size() + 1;
+            for (Iterator<RFBufferElement> itr = rfBuffer.iterator(); itr.hasNext() && left > 0;) {
+                RFBufferElement element = itr.next();
+                int wanted = Math.min(share, left);
+                int removed = element.removeRF(wanted);
+                if (removed < wanted) itr.remove();
+                if (removed > 0) {
+                    Integer previous = extracted.get(element);
+                    extracted.put(element, previous == null ? removed : previous + removed);
+                    left -= removed;
+                }
+            }
+        }
+        return amount - left;
+    }
+
+    /** Gives back what a receiver refused after having accepted it in the simulation. */
+    private void refundRF(Map<RFBufferElement, Integer> extracted, int amount) {
+        for (Map.Entry<RFBufferElement, Integer> entry : extracted.entrySet()) {
+            if (amount <= 0) return;
+            amount -= entry.getKey().returnRF(Math.min(amount, entry.getValue()));
+        }
     }
 
     private boolean isSlotValid(IInventory inventory, ItemStack item, SlotSideTarget slot, boolean isInput) {
