@@ -56,7 +56,6 @@ public class ItemSFMDrive extends Item {
             if (te instanceof TileEntityManager) {
                 if (stack.hasTagCompound() && validateNBT(stack)) {
                     te.readFromNBT(correctNBT((TileEntityManager) te, stack.getTagCompound()));
-                    stack.setTagCompound(null);
                 } else {
                     NBTTagCompound tagCompound = new NBTTagCompound();
                     te.writeToNBT(tagCompound);
@@ -68,6 +67,32 @@ public class ItemSFMDrive extends Item {
         }
         validateNBT(stack);
         return false;
+    }
+
+    //@Override
+    //public boolean onItemUse(ItemStack stack, EntityPlayer player, World world, int x, int y, int z, int side,
+    //                         float hitX, float hitY, float hitZ) {
+    //    if(player==null)return false;
+    //    if (world.isRemote && ! player.isSneaking()) {
+    //        player.openGui(StevesAddons.INSTANCE, 1, world, player.chunkCoordX, player.chunkCoordY, player.chunkCoordZ);
+    //        return true;
+    //    }
+    //    return false;
+    //}
+
+    @Override
+    public ItemStack onItemRightClick(ItemStack stack, World world, EntityPlayer player) {
+        if (world.isRemote) {
+            player.openGui(StevesAddons.INSTANCE, 1, world, player.chunkCoordX, player.chunkCoordY, player.chunkCoordZ);
+        }
+        return super.onItemRightClick(stack, world, player);
+    }
+
+    public static boolean isValidDriveData(NBTTagCompound data) {
+        if (data == null) return false;
+
+        String id = data.getString("id");
+        return id.equals("TileEntityMachineManagerName") || id.equals("TileEntityRFManager");
     }
 
     private static NBTTagCompound correctNBT(TileEntityManager manager, NBTTagCompound tagCompound) {
