@@ -73,9 +73,8 @@ public class NameRegistry {
     }
 
     public static void setWorldData(WorldDataSyncMessage message) {
-        NameData nameData = new NameData();
-        nameData.readFromNBT(message.tagCompound);
-        NameRegistry.setWorldData(message.dimId, nameData);
+        // This is the client, sending it to all players again would never end in singleplayer
+        instance.nameMapping.put(message.dimId, message.nameData);
     }
 
     public static NameData getWorldData(int dim, boolean unload) {
