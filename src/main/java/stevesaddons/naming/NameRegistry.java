@@ -30,17 +30,15 @@ public class NameRegistry {
     }
 
     public static void saveName(World world, int x, int y, int z, String name) {
+        // Only the server changes labels, the clients are told about it
+        if (world.isRemote) return;
         BlockCoord coord = new BlockCoord(x, y, z, name);
-        if (world.isRemote) {
-            MessageHandler.INSTANCE.sendToServer(new NameDataUpdateMessage(world.provider.dimensionId, coord));
-        } else {
-            if (!instance.nameMapping.containsKey(world.provider.dimensionId))
-                instance.nameMapping.put(world.provider.dimensionId, new NameData());
-            NameData data = instance.nameMapping.get(world.provider.dimensionId);
-            data.put(coord);
-            data.markDirty();
-            MessageHandler.INSTANCE.sendToAll(new NameDataUpdateMessage(world.provider.dimensionId, coord));
-        }
+        if (!instance.nameMapping.containsKey(world.provider.dimensionId))
+            instance.nameMapping.put(world.provider.dimensionId, new NameData());
+        NameData data = instance.nameMapping.get(world.provider.dimensionId);
+        data.put(coord);
+        data.markDirty();
+        MessageHandler.INSTANCE.sendToAll(new NameDataUpdateMessage(world.provider.dimensionId, coord));
     }
 
     public static void saveName(NameDataUpdateMessage message) {
@@ -51,17 +49,14 @@ public class NameRegistry {
     }
 
     public static boolean removeName(World world, int x, int y, int z) {
+        if (world.isRemote) return false;
         BlockCoord coord = new BlockCoord(x, y, z, "");
         if (!instance.nameMapping.containsKey(world.provider.dimensionId)) return false;
         NameData data = instance.nameMapping.get(world.provider.dimensionId);
         if (!data.names.containsKey(coord)) return false;
-        if (world.isRemote)
-            MessageHandler.INSTANCE.sendToServer(new NameDataUpdateMessage(world.provider.dimensionId, coord, true));
-        else {
-            data.remove(coord);
-            data.markDirty();
-            MessageHandler.INSTANCE.sendToAll(new NameDataUpdateMessage(world.provider.dimensionId, coord, true));
-        }
+        data.remove(coord);
+        data.markDirty();
+        MessageHandler.INSTANCE.sendToAll(new NameDataUpdateMessage(world.provider.dimensionId, coord, true));
         return true;
     }
 
@@ -78,9 +73,8 @@ public class NameRegistry {
     }
 
     public static void setWorldData(WorldDataSyncMessage message) {
-        NameData nameData = new NameData();
-        nameData.readFromNBT(message.tagCompound);
-        NameRegistry.setWorldData(message.dimId, nameData);
+        // This is the client, sending it to all players again would never end in singleplayer
+        instance.nameMapping.put(message.dimId, message.nameData);
     }
 
     public static NameData getWorldData(int dim, boolean unload) {

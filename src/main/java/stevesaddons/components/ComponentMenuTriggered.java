@@ -6,7 +6,6 @@ import net.minecraft.nbt.NBTTagCompound;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
-import stevesaddons.asm.StevesHooks;
 import vswe.stevesfactory.components.ComponentMenu;
 import vswe.stevesfactory.components.ConnectionOption;
 import vswe.stevesfactory.components.FlowComponent;
@@ -24,7 +23,8 @@ public abstract class ComponentMenuTriggered extends ComponentMenu {
 
     private static final String NBT_DELAY = "Delay";
     private static final String NBT_COUNTDOWN = "Counter";
-    protected int counter;
+    /** Ticks since the countdown started, -1 when it is not running */
+    protected int counter = -1;
 
     public ComponentMenuTriggered(FlowComponent parent) {
         super(parent);
@@ -87,12 +87,14 @@ public abstract class ComponentMenuTriggered extends ComponentMenu {
 
     public void readFromNBT(NBTTagCompound nbtTagCompound, int version, boolean pickup) {
         this.setDelay(nbtTagCompound.getInteger(NBT_DELAY));
-        counter = nbtTagCompound.getInteger(NBT_COUNTDOWN);
+        // Old saves have a 0 for everything that never ran, a running countdown is saved as 1 or more
+        int saved = nbtTagCompound.getInteger(NBT_COUNTDOWN);
+        counter = saved > 0 ? saved : -1;
     }
 
     public void writeToNBT(NBTTagCompound nbtTagCompound, boolean pickup) {
         nbtTagCompound.setInteger(NBT_DELAY, this.getDelay());
-        nbtTagCompound.setInteger(NBT_COUNTDOWN, this.counter);
+        nbtTagCompound.setInteger(NBT_COUNTDOWN, this.counter == 0 ? 1 : this.counter);
     }
 
     public int getMin() {
@@ -102,7 +104,6 @@ public abstract class ComponentMenuTriggered extends ComponentMenu {
     public void setCountdown() {
         if (isVisible()) {
             counter = 0;
-            StevesHooks.registerTicker(getParent(), this);
         }
     }
 
@@ -112,8 +113,8 @@ public abstract class ComponentMenuTriggered extends ComponentMenu {
         }
     }
 
-    public boolean remove() {
-        return false;
+    public boolean isRunning() {
+        return counter >= 0 && isVisible();
     }
 
     protected void act() {
@@ -122,7 +123,7 @@ public abstract class ComponentMenuTriggered extends ComponentMenu {
     }
 
     protected void resetCounter() {
-        counter = 0;
+        counter = -1;
     }
 
     protected abstract EnumSet<ConnectionOption> getConnectionSets();

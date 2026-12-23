@@ -54,15 +54,20 @@ public class RFBufferElement {
     }
 
     public int removeRF(int amount) {
-        int removeEach = amount / holders.size();
-        int result = amount;
-        for (Iterator<EnergyFacingHolder> itr = holders.iterator(); itr.hasNext();) {
-            EnergyFacingHolder holder = itr.next();
-            int removed = holder.extract(removeEach, false);
-            if (removed < removeEach) itr.remove();
-            result -= removed;
+        int left = amount;
+        for (EnergyFacingHolder holder : holders) {
+            if (left <= 0) break;
+            left -= holder.extract(left, false);
         }
-        if (result > 0 && holders.size() > 0) return removeRF(result);
-        return amount - result;
+        return amount - left;
+    }
+
+    public int returnRF(int amount) {
+        int left = amount;
+        for (EnergyFacingHolder holder : holders) {
+            if (left <= 0) break;
+            left -= holder.giveBack(left);
+        }
+        return amount - left;
     }
 }

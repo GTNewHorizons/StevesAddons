@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -24,7 +25,11 @@ import cofh.api.energy.IEnergyReceiver;
 import powercrystals.minefactoryreloaded.api.IDeepStorageUnit;
 import stevesaddons.api.IHiddenInventory;
 import stevesaddons.api.IHiddenTank;
+import stevesaddons.api.INetworkTank;
+import stevesaddons.api.IReservable;
+import stevesaddons.components.AdvancedConditionSettingChecker;
 import stevesaddons.components.AdvancedOutputItemCounter;
+import stevesaddons.components.AdvancedOutputLiquidCounter;
 import stevesaddons.components.AdvancedSlotInventoryHolder;
 import stevesaddons.components.ComponentMenuRFCondition;
 import stevesaddons.components.ComponentMenuTargetRF;
@@ -32,7 +37,6 @@ import stevesaddons.components.ComponentMenuTriggered;
 import stevesaddons.components.EnergyFacingHolder;
 import stevesaddons.components.RFBufferElement;
 import stevesaddons.helpers.StevesEnum;
-import stevesaddons.tileentities.TileEntityRFNode;
 import vswe.stevesfactory.blocks.ConnectionBlock;
 import vswe.stevesfactory.blocks.ConnectionBlockType;
 import vswe.stevesfactory.blocks.TileEntityCreative;
@@ -42,6 +46,9 @@ import vswe.stevesfactory.components.ComponentMenuVariable.VariableMode;
 
 public class CommandExecutorRF extends CommandExecutor {
 
+    private static final int BATCH_STACKS = 64;
+    private static final int MAX_BATCHES = 64;
+    private static final int MAX_BUSES = 8;
     private TileEntityManager manager;
     private List<RFBufferElement> rfBuffer;
     private List<CraftingBufferFluidElement> craftingBufferHigh;
@@ -298,8 +305,8 @@ public class CommandExecutorRF extends CommandExecutor {
                     case 19:
                         List<SlotInventoryHolder> conditionStorage = this.getRFStorage(command.getMenus().get(0));
                         if (conditionStorage != null) {
-                            this.getValidRFStorage(command.getMenus().get(1), conditionStorage);
                             if (this.searchForPower(
+                                    (ComponentMenuTargetRF) command.getMenus().get(1),
                                     (ComponentMenuRFCondition) command.getMenus().get(2),
                                     conditionStorage)) {
                                 this.executeChildCommands(command, EnumSet.of(ConnectionOption.CONDITION_TRUE));
@@ -489,43 +496,29 @@ public class CommandExecutorRF extends CommandExecutor {
         }
     }
 
-    private void getValidRFStorage(ComponentMenu componentMenu, List<SlotInventoryHolder> cells) {
-        ComponentMenuTargetRF menuTarget = (ComponentMenuTargetRF) componentMenu;
-        List<SlotInventoryHolder> result = new ArrayList<SlotInventoryHolder>();
-        for (SlotInventoryHolder cell1 : cells) {
-            IEnergyConnection cell = (IEnergyConnection) cell1.getTile();
-            if (cell == null || cell1.getTile() instanceof TileEntityRFNode) continue;
-            if (cell instanceof IEnergyReceiver || cell instanceof IEnergyProvider) {
-                for (int side = 0; side < ComponentMenuTarget.directions.length; ++side) {
-                    if (menuTarget.isActive(side)) {
-                        if (cell.canConnectEnergy(ForgeDirection.getOrientation(side))) {
-                            result.add(cell1);
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-        cells = result;
+    private boolean searchForPower(ComponentMenuTargetRF menuTarget, ComponentMenuRFCondition componentMenu,
+            List<SlotInventoryHolder> cells) {
+        List<Integer> validSides = getValidSides(menuTarget);
+        long total = 0;
+        for (SlotInventoryHolder cell : cells) total += getStoredRF(cell.getTile(), validSides);
+        return (total < componentMenu.getAmount()) == componentMenu.isLessThan();
     }
 
-    private boolean searchForPower(ComponentMenuRFCondition componentMenu, List<SlotInventoryHolder> cells) {
-        int total = 0;
-        for (SlotInventoryHolder cell1 : cells) {
-            IEnergyConnection cell = (IEnergyConnection) cell1.getTile();
-            if (cell instanceof IEnergyReceiver || cell instanceof IEnergyProvider) {
-                for (ForgeDirection dir : ForgeDirection.VALID_DIRECTIONS) {
-                    int stored;
-                    if (cell instanceof IEnergyReceiver) stored = ((IEnergyReceiver) cell).getEnergyStored(dir);
-                    else stored = ((IEnergyProvider) cell).getEnergyStored(dir);
-                    if (stored > 0) {
-                        total += stored;
-                        break;
-                    }
-                }
-            }
+    /**
+     * Every side can show the same energy, so only the first valid one that has some is used. Without any selected side
+     * all of them are valid, whether they connect or not: the menu starts like that.
+     */
+    private static int getStoredRF(TileEntity tile, List<Integer> validSides) {
+        if (!(tile instanceof IEnergyConnection)) return 0;
+        for (ForgeDirection dir : ForgeDirection.VALID_DIRECTIONS) {
+            boolean valid = validSides.contains(dir.ordinal()) && ((IEnergyConnection) tile).canConnectEnergy(dir);
+            if (!valid && !validSides.isEmpty()) continue;
+            int stored = 0;
+            if (tile instanceof IEnergyReceiver) stored = ((IEnergyReceiver) tile).getEnergyStored(dir);
+            else if (tile instanceof IEnergyProvider) stored = ((IEnergyProvider) tile).getEnergyStored(dir);
+            if (stored > 0) return stored;
         }
-        return (total < componentMenu.getAmount()) == componentMenu.isLessThan();
+        return 0;
     }
 
     private void getInputRF(ComponentMenu componentMenu, List<SlotInventoryHolder> inputStorage) {
@@ -585,45 +578,70 @@ public class CommandExecutorRF extends CommandExecutor {
         insertRF(validSides.toArray(new Integer[validSides.size()]), validOutputs, bufferSize);
     }
 
+    /**
+     * Shares the buffered RF evenly between the outputs. An output that takes less than its share is full or limited,
+     * so it is dropped and the rest goes to the others.
+     */
     private void insertRF(Integer[] directions, List<IEnergyReceiver> validOutputs, long bufferSize) {
-        for (Iterator<IEnergyReceiver> itr = validOutputs.iterator(); itr.hasNext();) {
-            IEnergyReceiver cell = itr.next();
-            int maxReceive = 0;
-            for (int side : directions) {
-                maxReceive = cell.receiveEnergy(ForgeDirection.getOrientation(side), Integer.MAX_VALUE, true);
-                if (maxReceive > 0) {
-                    break;
-                }
-            }
-            if (maxReceive == 0) itr.remove();
-        }
-        int inserted = validOutputs.size();
-        for (Iterator<IEnergyReceiver> itr = validOutputs.iterator(); itr.hasNext()
-                && !rfBuffer.isEmpty(); inserted--) {
-            IEnergyReceiver cell = itr.next();
-            int maxReceive = (int) (bufferSize / inserted);
-            for (int side : directions) {
-                int insert = cell.receiveEnergy(ForgeDirection.getOrientation(side), maxReceive, false);
-                if (insert > 0) {
-                    if (insert < maxReceive) itr.remove();
-                    removeRF(insert);
-                    bufferSize -= insert;
-                    break;
-                }
+        while (bufferSize > 0 && !validOutputs.isEmpty() && !rfBuffer.isEmpty()) {
+            int outputsLeft = validOutputs.size();
+            for (Iterator<IEnergyReceiver> itr = validOutputs.iterator(); itr.hasNext() && bufferSize > 0
+                    && !rfBuffer.isEmpty(); outputsLeft--) {
+                IEnergyReceiver cell = itr.next();
+                int share = (int) Math.min(Integer.MAX_VALUE, (bufferSize - 1) / outputsLeft + 1);
+                int inserted = transferRF(cell, directions, share);
+                if (inserted < share) itr.remove();
+                bufferSize -= inserted;
             }
         }
-        if (bufferSize > 0 && validOutputs.size() > 0 && !rfBuffer.isEmpty())
-            insertRF(directions, validOutputs, bufferSize);
     }
 
-    private void removeRF(int amount) {
-        int remove = amount / rfBuffer.size();
-        for (Iterator<RFBufferElement> itr = rfBuffer.iterator(); itr.hasNext();) {
-            int removed = itr.next().removeRF(remove);
-            if (removed < remove) itr.remove();
-            amount -= removed;
+    /**
+     * Moves up to amount RF into the receiver. The energy is taken out of the storages before it is inserted: what they
+     * report can count the same energy twice, so only what really came out may be given to the receiver.
+     */
+    private int transferRF(IEnergyReceiver receiver, Integer[] directions, int amount) {
+        for (int side : directions) {
+            ForgeDirection dir = ForgeDirection.getOrientation(side);
+            int accepted = Math.min(amount, receiver.receiveEnergy(dir, amount, true));
+            if (accepted > 0) {
+                Map<RFBufferElement, Integer> extracted = new LinkedHashMap<RFBufferElement, Integer>();
+                int total = extractRF(accepted, extracted);
+                if (total <= 0) return 0;
+                int inserted = receiver.receiveEnergy(dir, total, false);
+                if (inserted < total) refundRF(extracted, total - inserted);
+                return inserted;
+            }
         }
-        if (amount > 0 && remove > 0 && rfBuffer.size() > 0) removeRF(amount);
+        return 0;
+    }
+
+    /** Takes RF evenly from the buffered storages, dropping the ones that can't give any more. */
+    private int extractRF(int amount, Map<RFBufferElement, Integer> extracted) {
+        int left = amount;
+        while (left > 0 && !rfBuffer.isEmpty()) {
+            int share = (left - 1) / rfBuffer.size() + 1;
+            for (Iterator<RFBufferElement> itr = rfBuffer.iterator(); itr.hasNext() && left > 0;) {
+                RFBufferElement element = itr.next();
+                int wanted = Math.min(share, left);
+                int removed = element.removeRF(wanted);
+                if (removed < wanted) itr.remove();
+                if (removed > 0) {
+                    Integer previous = extracted.get(element);
+                    extracted.put(element, previous == null ? removed : previous + removed);
+                    left -= removed;
+                }
+            }
+        }
+        return amount - left;
+    }
+
+    /** Gives back what a receiver refused after having accepted it in the simulation. */
+    private void refundRF(Map<RFBufferElement, Integer> extracted, int amount) {
+        for (Map.Entry<RFBufferElement, Integer> entry : extracted.entrySet()) {
+            if (amount <= 0) return;
+            amount -= entry.getKey().returnRF(Math.min(amount, entry.getValue()));
+        }
     }
 
     private boolean isSlotValid(IInventory inventory, ItemStack item, SlotSideTarget slot, boolean isInput) {
@@ -833,8 +851,7 @@ public class CommandExecutorRF extends CommandExecutor {
                                     boolean alreadyUsed = false;
 
                                     for (FluidTankInfo setting : tankInfos) {
-                                        if (FluidStack.areFluidStackTagsEqual(setting.fluid, fluidTankInfo.fluid)
-                                                && setting.capacity == fluidTankInfo.capacity) {
+                                        if (isSameTank(setting, fluidTankInfo)) {
                                             alreadyUsed = true;
                                         }
                                     }
@@ -864,6 +881,12 @@ public class CommandExecutorRF extends CommandExecutor {
                 }
             }
         }
+    }
+
+    /** Whether two sides show the same tank, so that it is only counted once. */
+    private static boolean isSameTank(FluidTankInfo first, FluidTankInfo second) {
+        if (first.capacity != second.capacity) return false;
+        return first.fluid == null ? second.fluid == null : first.fluid.isFluidStackIdentical(second.fluid);
     }
 
     private void addLiquidToBuffer(ComponentMenuStuff menuItem, SlotInventoryHolder tank, Setting setting,
@@ -985,7 +1008,7 @@ public class CommandExecutorRF extends CommandExecutor {
                     outputItemCounter = new AdvancedOutputItemCounter(
                             this.itemBuffer,
                             inventories,
-                            inventory,
+                            inventoryHolder,
                             setting,
                             menuItem.useWhiteList());
                     outputCounters.add(outputItemCounter);
@@ -993,25 +1016,8 @@ public class CommandExecutorRF extends CommandExecutor {
 
                 if (inventoryHolder.getTile() instanceof IHiddenInventory) {
                     IHiddenInventory hidden = (IHiddenInventory) inventoryHolder.getTile();
-                    int moveCount = Math.min(hidden.getInsertable(itemStack), itemStack.stackSize);
-                    if (moveCount > 0) {
-                        moveCount = Math.min(subElement.getSizeLeft(), moveCount);
-                        moveCount = outputItemCounter.retrieveItemCount(moveCount);
-                        moveCount = itemBufferElement.retrieveItemCount(moveCount);
-                        if (moveCount > 0) {
-                            itemBufferElement.decreaseStackSize(moveCount);
-                            outputItemCounter.modifyStackSize(moveCount);
-                            ItemStack toInsert = itemStack.copy();
-                            toInsert.stackSize = moveCount;
-                            hidden.insertItemStack(toInsert);
-                            subElement.reduceAmount(moveCount);
-
-                            if (subElement.getSizeLeft() == 0) {
-                                subElement.remove();
-                                itemBufferElement.removeSubElement();
-                            }
-                            subElement.onUpdate();
-                        }
+                    for (int i = 0; i < MAX_BATCHES; i++) {
+                        if (!insertBatch(hidden, itemBufferElement, subElement, outputItemCounter)) break;
                     }
                 } else {
 
@@ -1029,14 +1035,18 @@ public class CommandExecutorRF extends CommandExecutor {
                                                 - itemCountInSlot);
                                 moveCount = outputItemCounter.retrieveItemCount(moveCount);
                                 moveCount = itemBufferElement.retrieveItemCount(moveCount);
+                                moveCount = reserve(subElement, moveCount);
                                 if (moveCount > 0) {
+                                    // The items can have come out of this very slot, it may be empty now
+                                    itemInSlot = inventory.getStackInSlot(slot.getSlot());
+                                    newItem = itemInSlot == null;
                                     if (newItem) {
                                         itemInSlot = itemStack.copy();
                                         itemInSlot.stackSize = 0;
                                     }
 
                                     itemBufferElement.decreaseStackSize(moveCount);
-                                    outputItemCounter.modifyStackSize(moveCount);
+                                    outputItemCounter.modifyStackSize(moveCount, moveCount);
                                     itemInSlot.stackSize += moveCount;
                                     subElement.reduceAmount(moveCount);
                                     if (newItem) {
@@ -1065,9 +1075,146 @@ public class CommandExecutorRF extends CommandExecutor {
         itemBufferElement.releaseSubElements();
     }
 
+    /**
+     * Two networks can both promise too much, then some items fit nowhere and have to be dropped. Going in batches
+     * keeps that to a few stacks.
+     *
+     * @return whether there can be more to move
+     */
+    private boolean insertBatch(IHiddenInventory network, IItemBufferElement element, IItemBufferSubElement subElement,
+            AdvancedOutputItemCounter outputCounter) {
+        ItemStack itemStack = subElement.getItemStack();
+        int batch = subElement instanceof IReservable ? BATCH_STACKS * itemStack.getMaxStackSize() : Integer.MAX_VALUE;
+        int moveCount = Math.min(network.getInsertable(itemStack), Math.min(itemStack.stackSize, batch));
+        if (moveCount <= 0) return false;
+        moveCount = Math.min(subElement.getSizeLeft(), moveCount);
+        moveCount = outputCounter.retrieveItemCount(moveCount);
+        moveCount = element.retrieveItemCount(moveCount);
+        moveCount = reserve(subElement, moveCount);
+        if (moveCount <= 0) return false;
+
+        ItemStack toInsert = itemStack.copy();
+        toInsert.stackSize = moveCount;
+        ItemStack rest = network.insertItemStack(toInsert);
+        int taken = moveCount;
+        if (rest != null) {
+            moveCount -= rest.stackSize;
+            taken = moveCount + release(subElement, rest);
+            if (taken <= 0) return false;
+        }
+
+        element.decreaseStackSize(taken);
+        outputCounter.modifyStackSize(moveCount, taken);
+        subElement.reduceAmount(taken);
+        boolean done = subElement.getSizeLeft() == 0;
+        if (done) {
+            subElement.remove();
+            element.removeSubElement();
+        }
+        subElement.onUpdate();
+        return !done && moveCount == batch;
+    }
+
+    /** @return how many items were not taken back and had to be dropped */
+    private int release(IItemBufferSubElement subElement, ItemStack rest) {
+        if (!(subElement instanceof IReservable)) return 0;
+        ItemStack refused = rest.copy();
+        refused.stackSize = ((IReservable) subElement).release(rest.stackSize);
+        int dropped = refused.stackSize;
+        CraftingBufferFluidElement.dropItems(this.manager, refused);
+        return dropped;
+    }
+
+    private static int reserve(IItemBufferSubElement subElement, int amount) {
+        if (amount <= 0) return amount;
+        if (subElement instanceof IReservable) return ((IReservable) subElement).reserve(amount);
+        if (!(subElement instanceof SlotStackInventoryHolder)) return amount;
+        if (isTaken((SlotStackInventoryHolder) subElement)) return 0;
+        // Drawers only update the stack once somebody looks at the slot, so there can be less in it now
+        return Math.min(amount, subElement.getSizeLeft());
+    }
+
+    /**
+     * A network can use the same inventory as storage and take a stack that is in the buffer too. The buffer still
+     * holds that stack then, but the slot doesn't.
+     */
+    static boolean isTaken(SlotStackInventoryHolder holder) {
+        IInventory inventory = holder.getInventory();
+        // It never has anything in its slot, the items come from the settings of the command
+        if (inventory instanceof TileEntityCreative) return false;
+        ItemStack inSlot = inventory.getStackInSlot(holder.getSlot());
+        // Some inventories return a new copy every time, that says nothing
+        return inSlot != holder.getItemStack()
+                && (inSlot == null || inSlot == inventory.getStackInSlot(holder.getSlot()));
+    }
+
+    /** @return how much was moved */
+    private int moveLiquid(StackTankHolder source, IFluidHandler target, ForgeDirection side, int amount) {
+        FluidStack resource = source.getFluidStack().copy();
+        resource.amount = amount;
+        if (target instanceof INetworkTank && !(source.getTank() instanceof INetworkTank)) {
+            // The network can take less than it promised and not every tank takes fluid back, so fill first
+            resource = source.getTank().drain(source.getSide(), resource, false);
+            if (resource == null || resource.amount <= 0) return 0;
+            resource.amount = target.fill(side, resource.copy(), true);
+            if (resource.amount > 0) source.getTank().drain(source.getSide(), resource, true);
+            return resource.amount;
+        }
+        if (target instanceof INetworkTank
+                && source.getTank().fill(source.getSide(), resource.copy(), false) < amount) {
+            return moveLiquidOneWay(source, target, side, amount);
+        }
+        return drainInto(source, target, side, amount);
+    }
+
+    /**
+     * For a source that takes nothing back. A network promises the room of a tank once for every storage bus on it, so
+     * this only moves what fits even if there are {@link #MAX_BUSES} of them, and then asks again.
+     *
+     * @return how much was moved
+     */
+    private int moveLiquidOneWay(StackTankHolder source, IFluidHandler target, ForgeDirection side, int amount) {
+        int moved = 0;
+        for (int i = 0; i < MAX_BATCHES && moved < amount; i++) {
+            FluidStack resource = source.getFluidStack().copy();
+            resource.amount = (int) Math.min((long) (amount - moved) * MAX_BUSES, Integer.MAX_VALUE);
+            int promised = target.fill(side, resource, false);
+            if (promised <= 0) break;
+            int batch = Math.min(amount - moved, Math.max(promised / MAX_BUSES, 1));
+            int filled = drainInto(source, target, side, batch);
+            moved += filled;
+            if (filled < batch) break;
+        }
+        return moved;
+    }
+
+    /**
+     * Fluid that fits nowhere is dropped and taken off the source.
+     *
+     * @return how much was moved
+     */
+    private int drainInto(StackTankHolder source, IFluidHandler target, ForgeDirection side, int amount) {
+        FluidStack resource = source.getFluidStack().copy();
+        resource.amount = amount;
+        resource = source.getTank().drain(source.getSide(), resource, true);
+        if (resource == null || resource.amount <= 0) return 0;
+        int drained = resource.amount;
+        int filled = target.fill(side, resource, true);
+        if (filled >= drained || !(target instanceof INetworkTank)) return drained;
+        FluidStack rest = source.getFluidStack().copy();
+        rest.amount = drained - filled;
+        rest.amount -= source.getTank().fill(source.getSide(), rest.copy(), true);
+        if (rest.amount > 0) {
+            source.reduceAmount(rest.amount);
+            ItemStack packet = CraftingBufferFluidElement.toPacket(rest);
+            if (packet != null) CraftingBufferFluidElement.dropItems(this.manager, packet);
+        }
+        return filled;
+    }
+
     private void insertLiquids(ComponentMenu componentMenu, List<SlotInventoryHolder> tanks) {
         ComponentMenuStuff menuItem = (ComponentMenuStuff) componentMenu;
-        ArrayList<OutputLiquidCounter> outputCounters = new ArrayList<OutputLiquidCounter>();
+        ArrayList<AdvancedOutputLiquidCounter> outputCounters = new ArrayList<AdvancedOutputLiquidCounter>();
         // The buffer mostly holds runs of the same fluid, so remember the last lookup
         Fluid lastFluid = null;
         Setting setting = null;
@@ -1091,9 +1238,9 @@ public class CommandExecutorRF extends CommandExecutor {
                     }
                     if (menuItem.useWhiteList() != (setting == null)
                             || setting != null && setting.isLimitedByAmount()) {
-                        OutputLiquidCounter outputLiquidCounter = null;
+                        AdvancedOutputLiquidCounter outputLiquidCounter = null;
 
-                        for (OutputLiquidCounter slot : outputCounters) {
+                        for (AdvancedOutputLiquidCounter slot : outputCounters) {
                             if (slot.areSettingsSame(setting)) {
                                 outputLiquidCounter = slot;
                                 break;
@@ -1101,7 +1248,7 @@ public class CommandExecutorRF extends CommandExecutor {
                         }
 
                         if (outputLiquidCounter == null) {
-                            outputLiquidCounter = new OutputLiquidCounter(
+                            outputLiquidCounter = new AdvancedOutputLiquidCounter(
                                     this.liquidBuffer,
                                     tanks,
                                     tankHolder,
@@ -1124,14 +1271,13 @@ public class CommandExecutorRF extends CommandExecutor {
                                 amount = liquidBufferElement.retrieveItemCount(amount);
                                 amount = outputLiquidCounter.retrieveItemCount(amount);
                                 if (amount > 0) {
-                                    FluidStack resource = fluidStack.copy();
-                                    resource.amount = amount;
-                                    resource = holder.getTank().drain(holder.getSide(), resource, true);
-                                    if (resource != null && resource.amount > 0) {
-                                        tank.fill(ForgeDirection.VALID_DIRECTIONS[side], resource, true);
-                                        liquidBufferElement.decreaseStackSize(resource.amount);
-                                        outputLiquidCounter.modifyStackSize(resource.amount);
-                                        holder.reduceAmount(resource.amount);
+                                    int sizeLeft = holder.getSizeLeft();
+                                    amount = moveLiquid(holder, tank, ForgeDirection.VALID_DIRECTIONS[side], amount);
+                                    int taken = amount + sizeLeft - holder.getSizeLeft();
+                                    if (taken > 0) {
+                                        liquidBufferElement.decreaseStackSize(taken);
+                                        outputLiquidCounter.modifyStackSize(amount, taken);
+                                        holder.reduceAmount(amount);
                                         if (holder.getSizeLeft() == 0) {
                                             liquidIterator.remove();
                                             break;
@@ -1203,7 +1349,7 @@ public class CommandExecutorRF extends CommandExecutor {
                         if (conditionSettingChecker == null) {
                             conditionSettingCheckerMap.put(
                                     setting.getId(),
-                                    conditionSettingChecker = new ConditionSettingChecker(setting));
+                                    conditionSettingChecker = new AdvancedConditionSettingChecker(setting));
                         }
 
                         conditionSettingChecker.addCount(itemStack.stackSize);
@@ -1229,8 +1375,7 @@ public class CommandExecutorRF extends CommandExecutor {
                             boolean alreadyUsed = false;
 
                             for (FluidTankInfo setting : tankInfos) {
-                                if (FluidStack.areFluidStackTagsEqual(setting.fluid, fluidTankInfo.fluid)
-                                        && setting.capacity == fluidTankInfo.capacity) {
+                                if (isSameTank(setting, fluidTankInfo)) {
                                     alreadyUsed = true;
                                 }
                             }
@@ -1244,7 +1389,7 @@ public class CommandExecutorRF extends CommandExecutor {
                                     if (conditionSettingChecker == null) {
                                         conditionSettingCheckerMap.put(
                                                 setting.getId(),
-                                                conditionSettingChecker = new ConditionSettingChecker(setting));
+                                                conditionSettingChecker = new AdvancedConditionSettingChecker(setting));
                                     }
 
                                     conditionSettingChecker.addCount(var18.amount);

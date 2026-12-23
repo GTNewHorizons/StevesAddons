@@ -1,12 +1,5 @@
 package stevesaddons.network.message;
 
-import java.io.IOException;
-
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.network.PacketBuffer;
-
-import com.google.common.base.Throwables;
-
 import cpw.mods.fml.common.network.simpleimpl.IMessage;
 import cpw.mods.fml.common.network.simpleimpl.IMessageHandler;
 import cpw.mods.fml.common.network.simpleimpl.MessageContext;
@@ -17,35 +10,27 @@ import stevesaddons.naming.NameRegistry;
 public class WorldDataSyncMessage implements IMessage, IMessageHandler<WorldDataSyncMessage, IMessage> {
 
     public int dimId;
-    public NBTTagCompound tagCompound = new NBTTagCompound();
+    public NameData nameData;
 
-    public WorldDataSyncMessage() {}
+    public WorldDataSyncMessage() {
+        this.nameData = new NameData();
+    }
 
     public WorldDataSyncMessage(int dimId, NameData data) {
         this.dimId = dimId;
-        data.writeToNBT(tagCompound);
+        this.nameData = data;
     }
 
     @Override
     public void fromBytes(ByteBuf buf) {
-        PacketBuffer pb = new PacketBuffer(buf);
-        this.dimId = pb.readInt();
-        try {
-            tagCompound = pb.readNBTTagCompoundFromBuffer();
-        } catch (IOException e) {
-            throw Throwables.propagate(e);
-        }
+        this.dimId = buf.readInt();
+        this.nameData.readFrom(buf);
     }
 
     @Override
     public void toBytes(ByteBuf buf) {
-        PacketBuffer pb = new PacketBuffer(buf);
-        pb.writeInt(dimId);
-        try {
-            pb.writeNBTTagCompoundToBuffer(tagCompound);
-        } catch (IOException e) {
-            throw Throwables.propagate(e);
-        }
+        buf.writeInt(dimId);
+        nameData.writeTo(buf);
     }
 
     @Override
