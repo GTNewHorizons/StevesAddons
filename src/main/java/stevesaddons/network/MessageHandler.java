@@ -20,7 +20,6 @@ public class MessageHandler implements IMessageHandler {
     public static void init() {
         INSTANCE.registerMessage(RFNodeUpdateMessage.class, RFNodeUpdateMessage.class, 0, Side.CLIENT);
         INSTANCE.registerMessage(NameDataUpdateMessage.class, NameDataUpdateMessage.class, 1, Side.CLIENT);
-        INSTANCE.registerMessage(NameDataUpdateMessage.class, NameDataUpdateMessage.class, 2, Side.SERVER);
         INSTANCE.registerMessage(FullDataSyncMessage.class, FullDataSyncMessage.class, 3, Side.CLIENT);
         INSTANCE.registerMessage(WorldDataSyncMessage.class, WorldDataSyncMessage.class, 4, Side.CLIENT);
         INSTANCE.registerMessage(LabelSyncMessage.class, LabelSyncMessage.class, 5, Side.SERVER);

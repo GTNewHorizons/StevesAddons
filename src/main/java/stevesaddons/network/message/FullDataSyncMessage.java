@@ -1,13 +1,7 @@
 package stevesaddons.network.message;
 
-import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
-
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.network.PacketBuffer;
-
-import com.google.common.base.Throwables;
 
 import cpw.mods.fml.common.network.simpleimpl.IMessage;
 import cpw.mods.fml.common.network.simpleimpl.IMessageHandler;
@@ -30,34 +24,21 @@ public class FullDataSyncMessage implements IMessage, IMessageHandler<FullDataSy
 
     @Override
     public void fromBytes(ByteBuf buf) {
-        PacketBuffer pb = new PacketBuffer(buf);
-        int length = pb.readInt();
-        try {
-            for (int i = 0; i < length; i++) {
-                int dim = pb.readInt();
-                NBTTagCompound tagCompound = pb.readNBTTagCompoundFromBuffer();
-                NameData nameData = new NameData();
-                nameData.readFromNBT(tagCompound);
-                nameMapping.put(dim, nameData);
-            }
-        } catch (IOException e) {
-            throw Throwables.propagate(e);
+        int length = buf.readInt();
+        for (int i = 0; i < length; i++) {
+            int dim = buf.readInt();
+            NameData nameData = new NameData();
+            nameData.readFrom(buf);
+            nameMapping.put(dim, nameData);
         }
     }
 
     @Override
     public void toBytes(ByteBuf buf) {
-        PacketBuffer pb = new PacketBuffer(buf);
-        pb.writeInt(nameMapping.entrySet().size());
-        try {
-            for (Map.Entry<Integer, NameData> entry : nameMapping.entrySet()) {
-                pb.writeInt(entry.getKey());
-                NBTTagCompound tagCompound = new NBTTagCompound();
-                entry.getValue().writeToNBT(tagCompound);
-                pb.writeNBTTagCompoundToBuffer(tagCompound);
-            }
-        } catch (IOException e) {
-            throw Throwables.propagate(e);
+        buf.writeInt(nameMapping.size());
+        for (Map.Entry<Integer, NameData> entry : nameMapping.entrySet()) {
+            buf.writeInt(entry.getKey());
+            entry.getValue().writeTo(buf);
         }
     }
 

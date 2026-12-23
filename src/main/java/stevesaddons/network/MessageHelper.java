@@ -13,7 +13,7 @@ public class MessageHelper {
 
     public static boolean[] byteToBooleanArray(byte byteVal) {
         boolean[] result = new boolean[6];
-        for (int i = 5; i > 0; i--) {
+        for (int i = 5; i >= 0; i--) {
             result[i] = (byteVal & 0x01) != 0;
             byteVal >>= 1;
         }
