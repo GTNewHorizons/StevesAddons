@@ -48,6 +48,7 @@ public class TileEntityRFNode extends TileEntityClusterElement
             }
             if (!this.isPartOfCluster() && updated) sendUpdatePacket();
             for (int i = 0; i < inputSides.length; i++) {
+                if (!inputSides[i] && !outputSides[i]) continue;
                 ForgeDirection dir = ForgeDirection.getOrientation(i);
                 TileEntity te = getTileEntity(dir);
                 if (inputSides[i] && te instanceof IEnergyProvider) {
@@ -56,7 +57,7 @@ public class TileEntityRFNode extends TileEntityClusterElement
                 }
                 if (outputSides[i] && te instanceof IEnergyReceiver) {
                     int amount = ((IEnergyReceiver) te).receiveEnergy(dir.getOpposite(), stored, false);
-                    this.receiveEnergy(dir, amount, false);
+                    this.extractEnergy(dir, amount, false);
                 }
             }
         }
