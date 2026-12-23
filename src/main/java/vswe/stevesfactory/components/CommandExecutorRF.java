@@ -1123,8 +1123,10 @@ public class CommandExecutorRF extends CommandExecutor {
     private static int reserve(IItemBufferSubElement subElement, int amount) {
         if (amount <= 0) return amount;
         if (subElement instanceof IReservable) return ((IReservable) subElement).reserve(amount);
-        return subElement instanceof SlotStackInventoryHolder && isTaken((SlotStackInventoryHolder) subElement) ? 0
-                : amount;
+        if (!(subElement instanceof SlotStackInventoryHolder)) return amount;
+        if (isTaken((SlotStackInventoryHolder) subElement)) return 0;
+        // Drawers only update the stack once somebody looks at the slot, so there can be less in it now
+        return Math.min(amount, subElement.getSizeLeft());
     }
 
     /**
