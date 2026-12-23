@@ -234,18 +234,21 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
                     if (foundItems.get(i) == null) {
                         if (!setting.isValid()) {
                             foundItems.put(i, DUMMY_ITEM);
-                        } else if (subCount > 0 && setting.isEqualForCommandExecutor(itemstack)) {
-                            foundItems.put(i, itemstack.copy());
-                            if (this.craftingMenu.getDummy()
-                                    .isItemValidForRecipe(this.recipe, this.craftingMenu.getResultItem(), foundItems)) {
-                                usedStacks.add(itemstack);
-                                --subCount;
-                                --count;
-                                items.add(new ItemIngredient(itemBufferElement, itemBufferSubElement));
-                            } else {
-                                foundItems.remove(Integer.valueOf(i));
-                            }
-                        }
+                        } else if (subCount > 0 && setting.isEqualForCommandExecutor(itemstack)
+                                && isAvailable(itemBufferSubElement)) {
+                                    foundItems.put(i, itemstack.copy());
+                                    if (this.craftingMenu.getDummy().isItemValidForRecipe(
+                                            this.recipe,
+                                            this.craftingMenu.getResultItem(),
+                                            foundItems)) {
+                                        usedStacks.add(itemstack);
+                                        --subCount;
+                                        --count;
+                                        items.add(new ItemIngredient(itemBufferElement, itemBufferSubElement));
+                                    } else {
+                                        foundItems.remove(Integer.valueOf(i));
+                                    }
+                                }
                     }
                 }
             }
@@ -342,7 +345,24 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
                 return false;
             }
         }
+
+        // The network can have taken its items out of the slots that the others are in
+        for (ItemIngredient item : items) {
+            int amount = 0;
+            for (ItemIngredient other : items) {
+                if (other.holder == item.holder) amount++;
+            }
+            if (!isAvailable(item.holder)
+                    || !(item.holder instanceof IReservable) && item.holder.getSizeLeft() < amount) {
+                releaseItems(items, items.size());
+                return false;
+            }
+        }
         return true;
+    }
+
+    private static boolean isAvailable(SlotStackInventoryHolder holder) {
+        return holder instanceof IReservable || !CommandExecutorRF.isTaken(holder);
     }
 
     private void releaseItems(List<ItemIngredient> items, int count) {

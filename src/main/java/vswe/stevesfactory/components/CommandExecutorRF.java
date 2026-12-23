@@ -1015,9 +1015,9 @@ public class CommandExecutorRF extends CommandExecutor {
 
                 if (inventoryHolder.getTile() instanceof IHiddenInventory) {
                     IHiddenInventory hidden = (IHiddenInventory) inventoryHolder.getTile();
-                    int batches = 0;
-                    while (insertBatch(hidden, itemBufferElement, subElement, outputItemCounter)
-                            && ++batches < MAX_BATCHES);
+                    for (int i = 0; i < MAX_BATCHES; i++) {
+                        if (!insertBatch(hidden, itemBufferElement, subElement, outputItemCounter)) break;
+                    }
                 } else {
 
                     for (SlotSideTarget slot : inventoryHolder.getValidSlots().values()) {
@@ -1075,8 +1075,8 @@ public class CommandExecutorRF extends CommandExecutor {
     }
 
     /**
-     * Two networks can both promise too much, then some items fit nowhere and have to be dropped. Going in batches keeps
-     * that to a few stacks.
+     * Two networks can both promise too much, then some items fit nowhere and have to be dropped. Going in batches
+     * keeps that to a few stacks.
      *
      * @return whether there can be more to move
      */
@@ -1121,7 +1121,22 @@ public class CommandExecutorRF extends CommandExecutor {
     }
 
     private static int reserve(IItemBufferSubElement subElement, int amount) {
-        return amount > 0 && subElement instanceof IReservable ? ((IReservable) subElement).reserve(amount) : amount;
+        if (amount <= 0) return amount;
+        if (subElement instanceof IReservable) return ((IReservable) subElement).reserve(amount);
+        return subElement instanceof SlotStackInventoryHolder && isTaken((SlotStackInventoryHolder) subElement) ? 0
+                : amount;
+    }
+
+    /**
+     * A network can use the same inventory as storage and take a stack that is in the buffer too. The buffer still
+     * holds that stack then, but the slot doesn't.
+     */
+    static boolean isTaken(SlotStackInventoryHolder holder) {
+        IInventory inventory = holder.getInventory();
+        ItemStack inSlot = inventory.getStackInSlot(holder.getSlot());
+        // Some inventories return a new copy every time, that says nothing
+        return inSlot != holder.getItemStack()
+                && (inSlot == null || inSlot == inventory.getStackInSlot(holder.getSlot()));
     }
 
     /** @return how much was moved */
