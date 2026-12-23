@@ -1059,6 +1059,9 @@ public class CommandExecutorRF extends CommandExecutor {
                                 moveCount = itemBufferElement.retrieveItemCount(moveCount);
                                 moveCount = reserve(subElement, moveCount);
                                 if (moveCount > 0) {
+                                    // The items can have come out of this very slot, it may be empty now
+                                    itemInSlot = inventory.getStackInSlot(slot.getSlot());
+                                    newItem = itemInSlot == null;
                                     if (newItem) {
                                         itemInSlot = itemStack.copy();
                                         itemInSlot.stackSize = 0;
