@@ -31,7 +31,6 @@ import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Optional;
 import stevesaddons.api.IHiddenInventory;
 import stevesaddons.api.IHiddenTank;
-import stevesaddons.components.AEFluidBufferElement;
 import stevesaddons.components.AEItemBufferElement;
 import stevesaddons.helpers.AEHelper;
 import stevesaddons.registry.BlockRegistry;
@@ -109,13 +108,13 @@ public class TileEntityAENode extends TileEntityClusterElement
 
         @Override
         public int fill(ForgeDirection from, FluidStack resource, boolean doFill) {
-            IAEFluidStack toAdd = AEHelper.insert(getNode(), resource, TileEntityAENode.this, doFill);
+            IAEFluidStack toAdd = AEHelper.insert(getNode(), resource, TileEntityAENode.this, !doFill);
             return toAdd == null ? resource.amount : resource.amount - (int) toAdd.getStackSize();
         }
 
         @Override
         public FluidStack drain(ForgeDirection from, FluidStack resource, boolean doDrain) {
-            IAEFluidStack drain = AEHelper.extract(getNode(), resource, TileEntityAENode.this, doDrain);
+            IAEFluidStack drain = AEHelper.extract(getNode(), resource, TileEntityAENode.this, !doDrain);
             return drain == null ? null : drain.getFluidStack();
         }
 
@@ -132,7 +131,7 @@ public class TileEntityAENode extends TileEntityClusterElement
 
         @Override
         public boolean canFill(ForgeDirection from, Fluid fluid) {
-            return AEHelper.insert(getNode(), new FluidStack(fluid, 1), TileEntityAENode.this, true) != null;
+            return AEHelper.insert(getNode(), new FluidStack(fluid, 1), TileEntityAENode.this, true) == null;
         }
 
         @Override
@@ -318,7 +317,7 @@ public class TileEntityAENode extends TileEntityClusterElement
             IAEFluidStack stack, List<LiquidBufferElement> liquidBuffer) {
         if (menuItem.useWhiteList() == (setting != null) || setting != null && setting.isLimitedByAmount()) {
             FlowComponent owner = menuItem.getParent();
-            StackTankHolder target = new AEFluidBufferElement(stack, (TileEntityAENode) tank.getTile());
+            StackTankHolder target = new StackTankHolder(stack.getFluidStack(), getTank(), ForgeDirection.UNKNOWN);
             boolean added = false;
 
             for (LiquidBufferElement liquidBufferElement : liquidBuffer) {

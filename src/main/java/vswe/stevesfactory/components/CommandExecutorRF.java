@@ -27,6 +27,7 @@ import stevesaddons.api.IHiddenInventory;
 import stevesaddons.api.IHiddenTank;
 import stevesaddons.components.AdvancedOutputItemCounter;
 import stevesaddons.components.AdvancedSlotInventoryHolder;
+import stevesaddons.components.AdvancedOutputLiquidCounter;
 import stevesaddons.components.ComponentMenuRFCondition;
 import stevesaddons.components.ComponentMenuTargetRF;
 import stevesaddons.components.ComponentMenuTriggered;
@@ -1098,7 +1099,7 @@ public class CommandExecutorRF extends CommandExecutor {
 
     private void insertLiquids(ComponentMenu componentMenu, List<SlotInventoryHolder> tanks) {
         ComponentMenuStuff menuItem = (ComponentMenuStuff) componentMenu;
-        ArrayList<OutputLiquidCounter> outputCounters = new ArrayList<OutputLiquidCounter>();
+        ArrayList<AdvancedOutputLiquidCounter> outputCounters = new ArrayList<AdvancedOutputLiquidCounter>();
         // The buffer mostly holds runs of the same fluid, so remember the last lookup
         Fluid lastFluid = null;
         Setting setting = null;
@@ -1122,9 +1123,9 @@ public class CommandExecutorRF extends CommandExecutor {
                     }
                     if (menuItem.useWhiteList() != (setting == null)
                             || setting != null && setting.isLimitedByAmount()) {
-                        OutputLiquidCounter outputLiquidCounter = null;
+                        AdvancedOutputLiquidCounter outputLiquidCounter = null;
 
-                        for (OutputLiquidCounter slot : outputCounters) {
+                        for (AdvancedOutputLiquidCounter slot : outputCounters) {
                             if (slot.areSettingsSame(setting)) {
                                 outputLiquidCounter = slot;
                                 break;
@@ -1132,7 +1133,7 @@ public class CommandExecutorRF extends CommandExecutor {
                         }
 
                         if (outputLiquidCounter == null) {
-                            outputLiquidCounter = new OutputLiquidCounter(
+                            outputLiquidCounter = new AdvancedOutputLiquidCounter(
                                     this.liquidBuffer,
                                     tanks,
                                     tankHolder,
@@ -1159,10 +1160,18 @@ public class CommandExecutorRF extends CommandExecutor {
                                     resource.amount = amount;
                                     resource = holder.getTank().drain(holder.getSide(), resource, true);
                                     if (resource != null && resource.amount > 0) {
-                                        tank.fill(ForgeDirection.VALID_DIRECTIONS[side], resource, true);
-                                        liquidBufferElement.decreaseStackSize(resource.amount);
-                                        outputLiquidCounter.modifyStackSize(resource.amount);
-                                        holder.reduceAmount(resource.amount);
+                                        amount = resource.amount;
+                                        int filled = tank.fill(ForgeDirection.VALID_DIRECTIONS[side], resource, true);
+                                        // A network can take less than it promised, the rest goes back
+                                        if (filled < amount && tankHolder.getTile() instanceof IHiddenTank) {
+                                            FluidStack rest = fluidStack.copy();
+                                            rest.amount = amount - filled;
+                                            holder.getTank().fill(holder.getSide(), rest, true);
+                                            amount = filled;
+                                        }
+                                        liquidBufferElement.decreaseStackSize(amount);
+                                        outputLiquidCounter.modifyStackSize(amount);
+                                        holder.reduceAmount(amount);
                                         if (holder.getSizeLeft() == 0) {
                                             liquidIterator.remove();
                                             break;

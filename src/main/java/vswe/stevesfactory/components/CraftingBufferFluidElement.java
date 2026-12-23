@@ -19,7 +19,6 @@ import net.minecraftforge.fluids.FluidContainerRegistry;
 import net.minecraftforge.fluids.FluidStack;
 
 import stevesaddons.api.IHiddenInventory;
-import stevesaddons.components.AEFluidBufferElement;
 import vswe.stevesfactory.blocks.ConnectionBlockType;
 import vswe.stevesfactory.blocks.TileEntityManager;
 
@@ -301,8 +300,7 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
 
     /** A tank can show a fluid that it doesn't let out, for example the input of a machine. */
     private static int getDrainable(StackTankHolder tank, int amount) {
-        // The drain of an AE node does the opposite of what it is asked, simulating would take the fluid
-        if (amount <= 0 || tank instanceof AEFluidBufferElement) return amount;
+        if (amount <= 0) return amount;
         FluidStack drained = drain(tank, amount, false);
         return drained == null ? 0 : Math.min(amount, drained.amount);
     }
