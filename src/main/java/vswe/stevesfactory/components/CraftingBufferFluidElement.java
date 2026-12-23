@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 
@@ -18,6 +19,7 @@ import net.minecraftforge.fluids.FluidContainerRegistry;
 import net.minecraftforge.fluids.FluidStack;
 
 import stevesaddons.api.IHiddenInventory;
+import stevesaddons.components.AEFluidBufferElement;
 import vswe.stevesfactory.blocks.ConnectionBlockType;
 import vswe.stevesfactory.blocks.TileEntityManager;
 
@@ -33,6 +35,7 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
     private boolean justRemoved;
     private int overflowBuffer;
     private List<ItemStack> containerItems;
+    private List<ItemIngredient> itemsToTake = new ArrayList<ItemIngredient>();
     private static final double SPEED_MULTIPLIER = 0.05000000074505806D;
     private static final Random rand = new Random();
     private List<IInventory> inventories = new ArrayList<IInventory>();
@@ -88,11 +91,11 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
         TileEntityManager manager = this.craftingMenu.getParent().getManager();
         List<SlotInventoryHolder> inventories = CommandExecutor
                 .getContainers(manager, this.scrapMenu, ConnectionBlockType.INVENTORY);
+        // null when no overflow inventory is selected, everything is dropped at the manager then
+        if (inventories == null) inventories = Collections.emptyList();
 
         for (SlotInventoryHolder inventoryHolder : inventories) {
             if (inventoryHolder.getTile() instanceof IHiddenInventory) {
-        // null when no overflow inventory is selected, everything is dropped at the manager then
-        if (inventories == null) inventories = Collections.emptyList();
                 IHiddenInventory hidden = (IHiddenInventory) inventoryHolder.getTile();
                 int moveCount = Math.min(hidden.getInsertable(itemStack), itemStack.stackSize);
                 if (moveCount > 0) {
@@ -150,7 +153,13 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
 
     @Override
     public int retrieveItemCount(int moveCount) {
-        return moveCount;
+        if (moveCount <= 0) return moveCount;
+        // Drain before the result is handed out, the tanks may turn out to hold less than they reported
+        if (this.overflowBuffer == 0) {
+            if (!this.findItems(true)) return 0;
+            this.overflowBuffer = this.result.stackSize;
+        }
+        return Math.min(moveCount, this.overflowBuffer);
     }
 
     @Override
@@ -180,13 +189,8 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
     @Override
     public void reduceAmount(int amount) {
         this.justRemoved = true;
-        if (this.overflowBuffer > 0) {
-            this.overflowBuffer -= amount;
-        } else {
-            this.findItems(true);
-            this.overflowBuffer = this.result.stackSize - amount;
-        }
-
+        this.takeItems();
+        this.overflowBuffer -= amount;
         this.isCrafting = true;
     }
 
@@ -195,19 +199,23 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
         return this.result;
     }
 
-    private boolean findItems(boolean remove) {
+    /**
+     * Looks for the ingredients in the buffers. With reserve set the fluids are drained too, if all of them are there,
+     * and the items are taken by the next {@link #reduceAmount(int)}.
+     */
+    private boolean findItems(boolean reserve) {
         List<CraftingSetting> settings = new ArrayList<CraftingSetting>();
         for (Setting setting : this.craftingMenu.getSettings()) settings.add((CraftingSetting) setting);
 
         HashMap<Integer, ItemStack> foundItems = new HashMap<Integer, ItemStack>();
         Set<ItemStack> usedStacks = new HashSet<ItemStack>();
+        List<ItemIngredient> items = new ArrayList<ItemIngredient>();
+        List<FluidIngredient> fluids = new ArrayList<FluidIngredient>();
 
         for (ItemBufferElement itemBufferElement : this.executor.itemBuffer) {
             int count = itemBufferElement.retrieveItemCount(9);
-            Iterator iterator = itemBufferElement.getSubElements().iterator();
 
-            while (iterator.hasNext()) {
-                IItemBufferSubElement itemBufferSubElement = (IItemBufferSubElement) iterator.next();
+            for (SlotStackInventoryHolder itemBufferSubElement : itemBufferElement.getSubElements()) {
                 ItemStack itemstack = itemBufferSubElement.getItemStack();
                 if (usedStacks.contains(itemstack)) continue;
                 int subCount = Math.min(count, itemBufferSubElement.getSizeLeft());
@@ -224,21 +232,7 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
                                 usedStacks.add(itemstack);
                                 --subCount;
                                 --count;
-                                if (remove) {
-                                    if (itemstack.getItem().hasContainerItem(itemstack)) {
-                                        this.containerItems.add(itemstack.getItem().getContainerItem(itemstack));
-                                    }
-
-                                    itemBufferElement.decreaseStackSize(1);
-                                    itemBufferSubElement.reduceAmount(1);
-                                    if (itemBufferSubElement.getSizeLeft() == 0) {
-                                        itemBufferSubElement.remove();
-                                        iterator.remove();
-                                    }
-
-                                    this.inventories
-                                            .add(((SlotStackInventoryHolder) itemBufferSubElement).getInventory());
-                                }
+                                items.add(new ItemIngredient(itemBufferElement, itemBufferSubElement));
                             } else {
                                 foundItems.remove(Integer.valueOf(i));
                             }
@@ -248,65 +242,146 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
             }
         }
 
-        if (foundItems.size() < 9) {
-            List<FluidElement> fluids = new ArrayList<FluidElement>();
-            for (int i = 0; i < 9; i++) {
-                CraftingSetting setting = settings.get(i);
-                if (foundItems.get(i) == null && isBucket(setting)) {
-                    boolean newFluid = true;
-                    for (FluidElement fluidElement : fluids) {
-                        if (fluidElement.bucket.isItemEqual(setting.getItem())) {
-                            fluidElement.amountToFind += fluidElement.fluid.amount;
-                            fluidElement.slots.add(i);
-                            newFluid = false;
-                        }
-                    }
-                    if (newFluid) fluids.add(new FluidElement(setting.getItem().copy(), i));
-                }
-            }
+        if (foundItems.size() < 9) this.findFluids(settings, foundItems, fluids);
+        if (foundItems.size() < 9) return false;
 
-            if (fluids.size() > 0) {
-                for (LiquidBufferElement liquidBufferElement : this.executor.liquidBuffer) {
-                    if (fluids.isEmpty()) break;
-                    Iterator<StackTankHolder> itr = liquidBufferElement.getHolders().iterator();
-                    while (itr.hasNext()) {
-                        StackTankHolder tank = itr.next();
-                        for (Iterator<FluidElement> fluidItr = fluids.iterator(); fluidItr.hasNext();) {
-                            FluidElement fluidElement = fluidItr.next();
-                            int maxAmount = liquidBufferElement.retrieveItemCount(fluidElement.amountToFind);
-                            if (tank.getFluidStack().isFluidEqual(fluidElement.fluid)) {
-                                maxAmount = Math.min(maxAmount, tank.getSizeLeft());
-                                fluidElement.amountToFind -= maxAmount;
-                                if (remove) {
-                                    tank.reduceAmount(maxAmount);
-                                    FluidStack toRemove = fluidElement.fluid;
-                                    toRemove.amount = maxAmount;
-                                    tank.getTank().drain(tank.getSide(), maxAmount, true);
-                                }
-                                if (fluidElement.amountToFind == 0) {
-                                    fluidItr.remove();
-                                    for (int i : fluidElement.slots) foundItems.put(i, fluidElement.bucket);
-                                    break;
-                                }
-                            }
-                        }
-                        if (tank.getSizeLeft() == 0) itr.remove();
+        if (reserve) {
+            if (!drainFluids(fluids)) return false;
+            this.itemsToTake = items;
+        }
+
+        this.result = this.craftingMenu.getDummy().getResult(foundItems, recipe);
+        this.result = this.result != null ? this.result.copy() : null;
+        return true;
+    }
+
+    /** Fills the slots that need a filled bucket from the tanks in the buffer. */
+    private void findFluids(List<CraftingSetting> settings, Map<Integer, ItemStack> foundItems,
+            List<FluidIngredient> ingredients) {
+        List<FluidElement> fluids = new ArrayList<FluidElement>();
+        for (int i = 0; i < 9; i++) {
+            CraftingSetting setting = settings.get(i);
+            if (foundItems.get(i) == null && isFilledBucket(setting)) {
+                boolean newFluid = true;
+                for (FluidElement fluidElement : fluids) {
+                    if (fluidElement.bucket.isItemEqual(setting.getItem())) {
+                        fluidElement.amountToFind += fluidElement.fluid.amount;
+                        fluidElement.slots.add(i);
+                        newFluid = false;
                     }
                 }
+                if (newFluid) fluids.add(new FluidElement(setting.getItem().copy(), i));
             }
         }
 
-        if (foundItems.size() == 9) {
-            this.result = this.craftingMenu.getDummy().getResult(foundItems, recipe);
-            this.result = this.result != null ? this.result.copy() : null;
-            return true;
-        } else {
-            return false;
+        for (LiquidBufferElement liquidBufferElement : this.executor.liquidBuffer) {
+            if (fluids.isEmpty()) break;
+            Iterator<StackTankHolder> itr = liquidBufferElement.getHolders().iterator();
+            while (itr.hasNext()) {
+                StackTankHolder tank = itr.next();
+                for (Iterator<FluidElement> fluidItr = fluids.iterator(); fluidItr.hasNext();) {
+                    FluidElement fluidElement = fluidItr.next();
+                    if (tank.getFluidStack().isFluidEqual(fluidElement.fluid)) {
+                        int maxAmount = liquidBufferElement.retrieveItemCount(fluidElement.amountToFind);
+                        maxAmount = getDrainable(tank, Math.min(maxAmount, tank.getSizeLeft()));
+                        if (maxAmount <= 0) continue;
+                        fluidElement.amountToFind -= maxAmount;
+                        ingredients.add(new FluidIngredient(tank, maxAmount));
+                        if (fluidElement.amountToFind == 0) {
+                            fluidItr.remove();
+                            for (int i : fluidElement.slots) foundItems.put(i, fluidElement.bucket);
+                            break;
+                        }
+                    }
+                }
+                if (tank.getSizeLeft() == 0) itr.remove();
+            }
         }
     }
 
-    private static boolean isBucket(CraftingSetting setting) {
-        return FluidContainerRegistry.isBucket(setting.getItem());
+    /** A tank can show a fluid that it doesn't let out, for example the input of a machine. */
+    private static int getDrainable(StackTankHolder tank, int amount) {
+        // The drain of an AE node does the opposite of what it is asked, simulating would take the fluid
+        if (amount <= 0 || tank instanceof AEFluidBufferElement) return amount;
+        FluidStack drained = drain(tank, amount, false);
+        return drained == null ? 0 : Math.min(amount, drained.amount);
+    }
+
+    private static FluidStack drain(StackTankHolder tank, int amount, boolean doDrain) {
+        FluidStack resource = tank.getFluidStack().copy();
+        resource.amount = amount;
+        return tank.getTank().drain(tank.getSide(), resource, doDrain);
+    }
+
+    /** Drains all the fluids or none: tanks that share their content can each have promised the same fluid. */
+    private static boolean drainFluids(List<FluidIngredient> fluids) {
+        List<FluidStack> drained = new ArrayList<FluidStack>();
+        boolean complete = true;
+        for (FluidIngredient fluid : fluids) {
+            FluidStack stack = drain(fluid.tank, fluid.amount, true);
+            drained.add(stack);
+            if (stack == null || stack.amount < fluid.amount) {
+                complete = false;
+                break;
+            }
+        }
+
+        for (int i = 0; i < drained.size(); i++) {
+            FluidIngredient fluid = fluids.get(i);
+            if (complete) {
+                fluid.tank.reduceAmount(fluid.amount);
+            } else if (drained.get(i) != null) {
+                fluid.tank.getTank().fill(fluid.tank.getSide(), drained.get(i), true);
+            }
+        }
+        return complete;
+    }
+
+    private void takeItems() {
+        for (ItemIngredient item : this.itemsToTake) {
+            ItemStack itemstack = item.holder.getItemStack();
+            if (itemstack.getItem().hasContainerItem(itemstack)) {
+                this.containerItems.add(itemstack.getItem().getContainerItem(itemstack));
+            }
+
+            item.element.decreaseStackSize(1);
+            item.holder.reduceAmount(1);
+            if (item.holder.getSizeLeft() == 0) {
+                item.holder.remove();
+                item.element.getSubElements().remove(item.holder);
+            }
+
+            this.inventories.add(item.holder.getInventory());
+        }
+        this.itemsToTake.clear();
+    }
+
+    private static boolean isFilledBucket(CraftingSetting setting) {
+        // An empty bucket is a bucket too, but there is no fluid to find for it
+        return FluidContainerRegistry.isBucket(setting.getItem())
+                && FluidContainerRegistry.getFluidForFilledItem(setting.getItem()) != null;
+    }
+
+    private static class ItemIngredient {
+
+        private final ItemBufferElement element;
+        private final SlotStackInventoryHolder holder;
+
+        private ItemIngredient(ItemBufferElement element, SlotStackInventoryHolder holder) {
+            this.element = element;
+            this.holder = holder;
+        }
+    }
+
+    private static class FluidIngredient {
+
+        private final StackTankHolder tank;
+        private final int amount;
+
+        private FluidIngredient(StackTankHolder tank, int amount) {
+            this.tank = tank;
+            this.amount = amount;
+        }
     }
 
     private static class FluidElement {
