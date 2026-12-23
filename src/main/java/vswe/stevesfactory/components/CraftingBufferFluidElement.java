@@ -143,14 +143,21 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
             }
         }
 
-        double x = (double) manager.xCoord + rand.nextDouble() * 0.8D + 0.1D;
-        double y = (double) manager.yCoord + rand.nextDouble() * 0.3D + 1.1D;
-        double z = (double) manager.zCoord + rand.nextDouble() * 0.8D + 0.1D;
-        EntityItem item = new EntityItem(manager.getWorldObj(), x, y, z, itemStack);
-        item.motionX = rand.nextGaussian() * SPEED_MULTIPLIER;
-        item.motionY = (rand.nextGaussian() + 4) * SPEED_MULTIPLIER;
-        item.motionZ = rand.nextGaussian() * SPEED_MULTIPLIER;
-        manager.getWorldObj().spawnEntityInWorld(item);
+        dropItems(manager, itemStack);
+    }
+
+    static void dropItems(TileEntityManager manager, ItemStack itemStack) {
+        while (itemStack.stackSize > 0) {
+            ItemStack dropped = itemStack.splitStack(Math.min(itemStack.stackSize, itemStack.getMaxStackSize()));
+            double x = (double) manager.xCoord + rand.nextDouble() * 0.8D + 0.1D;
+            double y = (double) manager.yCoord + rand.nextDouble() * 0.3D + 1.1D;
+            double z = (double) manager.zCoord + rand.nextDouble() * 0.8D + 0.1D;
+            EntityItem item = new EntityItem(manager.getWorldObj(), x, y, z, dropped);
+            item.motionX = rand.nextGaussian() * SPEED_MULTIPLIER;
+            item.motionY = (rand.nextGaussian() + 4) * SPEED_MULTIPLIER;
+            item.motionZ = rand.nextGaussian() * SPEED_MULTIPLIER;
+            manager.getWorldObj().spawnEntityInWorld(item);
+        }
     }
 
     @Override
@@ -249,7 +256,7 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
 
         if (reserve) {
             if (!reserveItems(items)) return false;
-            if (!drainFluids(fluids)) {
+            if (!canDrainFluids(fluids) || !drainFluids(fluids)) {
                 releaseItems(items, items.size());
                 return false;
             }
@@ -327,7 +334,7 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
         return tank.getTank().drain(tank.getSide(), resource, doDrain);
     }
 
-    private static boolean reserveItems(List<ItemIngredient> items) {
+    private boolean reserveItems(List<ItemIngredient> items) {
         for (int i = 0; i < items.size(); i++) {
             SlotStackInventoryHolder holder = items.get(i).holder;
             if (holder instanceof IReservable && ((IReservable) holder).reserve(1) < 1) {
@@ -338,11 +345,30 @@ public class CraftingBufferFluidElement implements IItemBufferElement, IItemBuff
         return true;
     }
 
-    private static void releaseItems(List<ItemIngredient> items, int count) {
+    private void releaseItems(List<ItemIngredient> items, int count) {
         for (int i = 0; i < count; i++) {
             SlotStackInventoryHolder holder = items.get(i).holder;
-            if (holder instanceof IReservable) ((IReservable) holder).release(1);
+            if (holder instanceof IReservable && ((IReservable) holder).release(1) > 0) {
+                ItemStack refused = holder.getItemStack().copy();
+                refused.stackSize = 1;
+                this.disposeOfExtraItem(refused);
+            }
         }
+    }
+
+    /** Several inputs can show the same tank, it has to hold enough for everything that is taken from it. */
+    private static boolean canDrainFluids(List<FluidIngredient> fluids) {
+        for (FluidIngredient fluid : fluids) {
+            int total = 0;
+            for (FluidIngredient other : fluids) {
+                if (other.tank.getTank() == fluid.tank.getTank()
+                        && other.tank.getFluidStack().isFluidEqual(fluid.tank.getFluidStack())) {
+                    total += other.amount;
+                }
+            }
+            if (getDrainable(fluid.tank, total) < total) return false;
+        }
+        return true;
     }
 
     /** Drains all the fluids or none: tanks that share their content can each have promised the same fluid. */

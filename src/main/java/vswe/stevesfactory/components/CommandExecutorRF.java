@@ -25,6 +25,7 @@ import cofh.api.energy.IEnergyReceiver;
 import powercrystals.minefactoryreloaded.api.IDeepStorageUnit;
 import stevesaddons.api.IHiddenInventory;
 import stevesaddons.api.IHiddenTank;
+import stevesaddons.api.INetworkTank;
 import stevesaddons.api.IReservable;
 import stevesaddons.components.AdvancedConditionSettingChecker;
 import stevesaddons.components.AdvancedOutputItemCounter;
@@ -45,6 +46,8 @@ import vswe.stevesfactory.components.ComponentMenuVariable.VariableMode;
 
 public class CommandExecutorRF extends CommandExecutor {
 
+    private static final int BATCH_STACKS = 64;
+    private static final int MAX_BATCHES = 64;
     private TileEntityManager manager;
     private List<RFBufferElement> rfBuffer;
     private List<CraftingBufferFluidElement> craftingBufferHigh;
@@ -1012,35 +1015,9 @@ public class CommandExecutorRF extends CommandExecutor {
 
                 if (inventoryHolder.getTile() instanceof IHiddenInventory) {
                     IHiddenInventory hidden = (IHiddenInventory) inventoryHolder.getTile();
-                    int moveCount = Math.min(hidden.getInsertable(itemStack), itemStack.stackSize);
-                    if (moveCount > 0) {
-                        moveCount = Math.min(subElement.getSizeLeft(), moveCount);
-                        moveCount = outputItemCounter.retrieveItemCount(moveCount);
-                        moveCount = itemBufferElement.retrieveItemCount(moveCount);
-                        moveCount = reserve(subElement, moveCount);
-                        if (moveCount > 0) {
-                            ItemStack toInsert = itemStack.copy();
-                            toInsert.stackSize = moveCount;
-                            ItemStack rest = hidden.insertItemStack(toInsert);
-                            if (rest != null) {
-                                moveCount -= rest.stackSize;
-                                if (subElement instanceof IReservable) {
-                                    ((IReservable) subElement).release(rest.stackSize);
-                                }
-                            }
-                        }
-                        if (moveCount > 0) {
-                            itemBufferElement.decreaseStackSize(moveCount);
-                            outputItemCounter.modifyStackSize(moveCount);
-                            subElement.reduceAmount(moveCount);
-
-                            if (subElement.getSizeLeft() == 0) {
-                                subElement.remove();
-                                itemBufferElement.removeSubElement();
-                            }
-                            subElement.onUpdate();
-                        }
-                    }
+                    int batches = 0;
+                    while (insertBatch(hidden, itemBufferElement, subElement, outputItemCounter)
+                            && ++batches < MAX_BATCHES);
                 } else {
 
                     for (SlotSideTarget slot : inventoryHolder.getValidSlots().values()) {
@@ -1097,8 +1074,78 @@ public class CommandExecutorRF extends CommandExecutor {
         itemBufferElement.releaseSubElements();
     }
 
+    /**
+     * Two networks can both promise too much, then some items fit nowhere and have to be dropped. Going in batches keeps
+     * that to a few stacks.
+     *
+     * @return whether there can be more to move
+     */
+    private boolean insertBatch(IHiddenInventory network, IItemBufferElement element, IItemBufferSubElement subElement,
+            AdvancedOutputItemCounter outputCounter) {
+        ItemStack itemStack = subElement.getItemStack();
+        int batch = subElement instanceof IReservable ? BATCH_STACKS * itemStack.getMaxStackSize() : Integer.MAX_VALUE;
+        int moveCount = Math.min(network.getInsertable(itemStack), Math.min(itemStack.stackSize, batch));
+        if (moveCount <= 0) return false;
+        moveCount = Math.min(subElement.getSizeLeft(), moveCount);
+        moveCount = outputCounter.retrieveItemCount(moveCount);
+        moveCount = element.retrieveItemCount(moveCount);
+        moveCount = reserve(subElement, moveCount);
+        if (moveCount <= 0) return false;
+
+        ItemStack toInsert = itemStack.copy();
+        toInsert.stackSize = moveCount;
+        ItemStack rest = network.insertItemStack(toInsert);
+        if (rest != null) {
+            moveCount -= rest.stackSize;
+            release(subElement, rest);
+            if (moveCount <= 0) return false;
+        }
+
+        element.decreaseStackSize(moveCount);
+        outputCounter.modifyStackSize(moveCount);
+        subElement.reduceAmount(moveCount);
+        boolean done = subElement.getSizeLeft() == 0;
+        if (done) {
+            subElement.remove();
+            element.removeSubElement();
+        }
+        subElement.onUpdate();
+        return !done && moveCount == batch;
+    }
+
+    private void release(IItemBufferSubElement subElement, ItemStack rest) {
+        if (!(subElement instanceof IReservable)) return;
+        ItemStack refused = rest.copy();
+        refused.stackSize = ((IReservable) subElement).release(rest.stackSize);
+        CraftingBufferFluidElement.dropItems(this.manager, refused);
+    }
+
     private static int reserve(IItemBufferSubElement subElement, int amount) {
         return amount > 0 && subElement instanceof IReservable ? ((IReservable) subElement).reserve(amount) : amount;
+    }
+
+    /** @return how much was moved */
+    private static int moveLiquid(StackTankHolder source, IFluidHandler target, ForgeDirection side, int amount) {
+        FluidStack resource = source.getFluidStack().copy();
+        resource.amount = amount;
+        if (target instanceof INetworkTank && !(source.getTank() instanceof INetworkTank)) {
+            // The network can take less than it promised and not every tank takes fluid back, so fill first
+            resource = source.getTank().drain(source.getSide(), resource, false);
+            if (resource == null || resource.amount <= 0) return 0;
+            resource.amount = target.fill(side, resource.copy(), true);
+            if (resource.amount > 0) source.getTank().drain(source.getSide(), resource, true);
+            return resource.amount;
+        }
+
+        resource = source.getTank().drain(source.getSide(), resource, true);
+        if (resource == null || resource.amount <= 0) return 0;
+        int drained = resource.amount;
+        int filled = target.fill(side, resource, true);
+        if (filled >= drained || !(target instanceof INetworkTank)) return drained;
+        FluidStack rest = source.getFluidStack().copy();
+        rest.amount = drained - filled;
+        source.getTank().fill(source.getSide(), rest, true);
+        return filled;
     }
 
     private void insertLiquids(ComponentMenu componentMenu, List<SlotInventoryHolder> tanks) {
@@ -1160,19 +1207,8 @@ public class CommandExecutorRF extends CommandExecutor {
                                 amount = liquidBufferElement.retrieveItemCount(amount);
                                 amount = outputLiquidCounter.retrieveItemCount(amount);
                                 if (amount > 0) {
-                                    FluidStack resource = fluidStack.copy();
-                                    resource.amount = amount;
-                                    resource = holder.getTank().drain(holder.getSide(), resource, true);
-                                    if (resource != null && resource.amount > 0) {
-                                        amount = resource.amount;
-                                        int filled = tank.fill(ForgeDirection.VALID_DIRECTIONS[side], resource, true);
-                                        // A network can take less than it promised, the rest goes back
-                                        if (filled < amount && tankHolder.getTile() instanceof IHiddenTank) {
-                                            FluidStack rest = fluidStack.copy();
-                                            rest.amount = amount - filled;
-                                            holder.getTank().fill(holder.getSide(), rest, true);
-                                            amount = filled;
-                                        }
+                                    amount = moveLiquid(holder, tank, ForgeDirection.VALID_DIRECTIONS[side], amount);
+                                    if (amount > 0) {
                                         liquidBufferElement.decreaseStackSize(amount);
                                         outputLiquidCounter.modifyStackSize(amount);
                                         holder.reduceAmount(amount);

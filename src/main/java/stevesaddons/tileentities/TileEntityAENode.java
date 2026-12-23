@@ -30,6 +30,7 @@ import appeng.api.util.DimensionalCoord;
 import cpw.mods.fml.common.FMLCommonHandler;
 import stevesaddons.api.IHiddenInventory;
 import stevesaddons.api.IHiddenTank;
+import stevesaddons.api.INetworkTank;
 import stevesaddons.components.AEItemBufferElement;
 import stevesaddons.components.AdvancedConditionSettingChecker;
 import stevesaddons.helpers.AEHelper;
@@ -104,7 +105,7 @@ public class TileEntityAENode extends TileEntityClusterElement
         }
     }
 
-    private class AEFakeTank implements IFluidHandler {
+    private class AEFakeTank implements INetworkTank {
 
         @Override
         public int fill(ForgeDirection from, FluidStack resource, boolean doFill) {

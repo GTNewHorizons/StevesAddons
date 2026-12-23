@@ -18,6 +18,7 @@ public interface IReservable {
      * Puts reserved items that were not used back into the storage
      *
      * @param amount how many items to put back
+     * @return how many items the storage did not take back
      */
-    void release(int amount);
+    int release(int amount);
 }

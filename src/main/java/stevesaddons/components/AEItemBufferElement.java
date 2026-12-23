@@ -36,10 +36,11 @@ public class AEItemBufferElement extends SlotStackInventoryHolder implements IRe
     }
 
     @Override
-    public void release(int amount) {
+    public int release(int amount) {
         ItemStack stack = getItemStack().copy();
         stack.stackSize = amount;
-        AEHelper.insert(node.getNode(), stack, node, false);
+        IAEItemStack rest = AEHelper.insert(node.getNode(), stack, node, false);
+        return rest == null ? 0 : (int) rest.getStackSize();
     }
 
     @Override
