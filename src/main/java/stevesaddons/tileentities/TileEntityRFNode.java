@@ -1,5 +1,6 @@
 package stevesaddons.tileentities;
 
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -29,10 +30,12 @@ public class TileEntityRFNode extends TileEntityClusterElement
         implements IEnergyProvider, IEnergyReceiver, ISystemListener {
 
     public static final int MAX_BUFFER = 96000;
+    private static final int REFRESH_INTERVAL = 20;
     private boolean[] inputSides = new boolean[6];
     private boolean[] outputSides = new boolean[6];
     private Set<TileEntityManager> managers = new HashSet<TileEntityManager>();
-    private Set<FlowComponent> components = new HashSet<FlowComponent>();
+    private boolean refresh;
+    private int ticks;
     private static final String STORED = "Stored";
     private boolean updated = true;
     private int stored;
@@ -41,10 +44,10 @@ public class TileEntityRFNode extends TileEntityClusterElement
     public void updateEntity() {
         super.updateEntity();
         if (!worldObj.isRemote) {
-            if (!managers.isEmpty()) {
-                for (TileEntityManager manager : managers)
-                    for (FlowComponent component : manager.getFlowItems()) update(component);
-                managers.clear();
+            // Nothing tells the node about a deleted command, so it has to look for itself now and then
+            if (refresh || !managers.isEmpty() && ++ticks % REFRESH_INTERVAL == 0) {
+                refresh = false;
+                updateConnections();
             }
             if (!this.isPartOfCluster() && updated) sendUpdatePacket();
             for (int i = 0; i < inputSides.length; i++) {
@@ -120,14 +123,13 @@ public class TileEntityRFNode extends TileEntityClusterElement
     @Override
     public void added(TileEntityManager tileEntityManager) {
         managers.add(tileEntityManager);
+        refresh = true;
     }
 
     @Override
     public void removed(TileEntityManager tileEntityManager) {
-        // managers.remove(tileEntityManager);
-        for (Iterator<FlowComponent> itr = components.iterator(); itr.hasNext();) {
-            if (itr.next().getManager() == tileEntityManager) itr.remove();
-        }
+        managers.remove(tileEntityManager);
+        refresh = true;
     }
 
     @Override
@@ -165,42 +167,37 @@ public class TileEntityRFNode extends TileEntityClusterElement
         return MessageHandler.INSTANCE.getPacketFrom(new RFNodeUpdateMessage(this));
     }
 
-    public void update(FlowComponent component) {
-        ComponentMenu menu = component.getMenus().get(0);
-        if (menu instanceof ComponentMenuRF) {
-            if (((ComponentMenuRF) menu).isSelected(this)) {
-                if (!components.contains(component)) {
-                    components.add(component);
-                    updateConnections();
-                }
-            } else {
-                if (components.contains(component)) {
-                    components.remove(component);
-                    updateConnections();
-                }
-            }
-        }
+    /** Call this when a command that can use this node has changed */
+    public void refreshConnections() {
+        refresh = true;
     }
 
+    /** Collects the sides from all the commands that use this node right now, so none can stay behind. */
     private void updateConnections() {
-        if (components.isEmpty()) {
-            this.updated = true;
-            this.inputSides = new boolean[6];
-            this.outputSides = new boolean[6];
-        } else {
-            for (FlowComponent component : components) {
-                boolean[] array = getSides(component.getMenus().get(0) instanceof ComponentMenuRFInput);
+        boolean[] inputs = new boolean[6];
+        boolean[] outputs = new boolean[6];
+        for (Iterator<TileEntityManager> itr = managers.iterator(); itr.hasNext();) {
+            TileEntityManager manager = itr.next();
+            if (isGone(manager)) {
+                itr.remove();
+                continue;
+            }
+            for (FlowComponent component : manager.getFlowItems()) {
+                ComponentMenu menu = component.getMenus().get(0);
+                if (!(menu instanceof ComponentMenuRF) || !((ComponentMenuRF) menu).isSelected(this)) continue;
+                boolean[] sides = menu instanceof ComponentMenuRFInput ? inputs : outputs;
                 ComponentMenuTargetRF target = (ComponentMenuTargetRF) component.getMenus().get(1);
-                for (int i = 0; i < 6; i++) {
-                    boolean active = target.isActive(i);
-                    if (active != array[i]) updated = true;
-                    array[i] = active;
-                }
+                for (int i = 0; i < sides.length; i++) sides[i] |= target.isActive(i);
             }
         }
+        if (!Arrays.equals(inputs, inputSides) || !Arrays.equals(outputs, outputSides)) updated = true;
+        inputSides = inputs;
+        outputSides = outputs;
     }
 
-    private boolean[] getSides(boolean input) {
-        return input ? inputSides : outputSides;
+    /** Broken, or replaced by a new one when its chunk was loaded again. It still counts while it is unloaded. */
+    private boolean isGone(TileEntityManager manager) {
+        int x = manager.xCoord, y = manager.yCoord, z = manager.zCoord;
+        return manager.isInvalid() || worldObj.blockExists(x, y, z) && worldObj.getTileEntity(x, y, z) != manager;
     }
 }

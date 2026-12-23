@@ -23,7 +23,7 @@ public abstract class ComponentMenuRF extends ComponentMenuContainer {
         if (!getParent().getManager().getWorldObj().isRemote) {
             for (ConnectionBlock connection : getParent().getManager().getConnectedInventories()) {
                 if (connection.getTileEntity() instanceof TileEntityRFNode)
-                    ((TileEntityRFNode) connection.getTileEntity()).update(getParent());
+                    ((TileEntityRFNode) connection.getTileEntity()).refreshConnections();
             }
         }
     }
