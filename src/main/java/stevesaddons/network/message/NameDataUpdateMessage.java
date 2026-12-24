@@ -47,7 +47,6 @@ public class NameDataUpdateMessage implements IMessage, IMessageHandler<NameData
     public IMessage onMessage(NameDataUpdateMessage message, MessageContext ctx) {
         if (message.remove) NameRegistry.removeName(message);
         else NameRegistry.saveName(message);
-        // Don't re-broadcast here - the direct server method already handles broadcasting
         return null;
     }
 }
