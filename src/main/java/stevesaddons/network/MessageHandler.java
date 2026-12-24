@@ -10,6 +10,7 @@ import stevesaddons.network.message.FullDataSyncMessage;
 import stevesaddons.network.message.LabelSyncMessage;
 import stevesaddons.network.message.NameDataUpdateMessage;
 import stevesaddons.network.message.RFNodeUpdateMessage;
+import stevesaddons.network.message.SFMDriveSyncMessage;
 import stevesaddons.network.message.SearchRegistryGenerateMessage;
 import stevesaddons.network.message.WorldDataSyncMessage;
 
@@ -28,6 +29,7 @@ public class MessageHandler implements IMessageHandler {
                 SearchRegistryGenerateMessage.class,
                 6,
                 Side.CLIENT);
+        INSTANCE.registerMessage(SFMDriveSyncMessage.class, SFMDriveSyncMessage.class, 7, Side.SERVER);
     }
 
     @Override

@@ -14,6 +14,10 @@ public class GuiHandler implements IGuiHandler {
 
     @Override
     public Object getClientGuiElement(int ID, EntityPlayer player, World world, int x, int y, int z) {
-        return ID == 0 ? new GuiLabeler(player.getCurrentEquippedItem()) : null;
+        return switch (ID) {
+            case 0 -> new GuiLabeler(player.getCurrentEquippedItem());
+            case 1 -> new GuiSFMDrive(player.getCurrentEquippedItem(), player.getDisplayName());
+            default -> null;
+        };
     }
 }
