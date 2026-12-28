@@ -9,7 +9,8 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
-
+import net.minecraft.util.EnumChatFormatting;
+    
 import stevesaddons.StevesAddons;
 import stevesaddons.reference.Names;
 import vswe.stevesfactory.blocks.ModBlocks;
