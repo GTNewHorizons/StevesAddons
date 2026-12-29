@@ -64,3 +64,15 @@ stevesaddons.command.pastebin.syntax=/stevesaddons pastebin {put | get <paste>}
 stevesaddons.command.info.clear=Clears a held Duplicator
 stevesaddons.command.clear.syntax=/stevesaddons clear
 
+stevesaddons.gui.drive.status.importTooBig=Clipboard data is too large
+stevesaddons.gui.drive.status.importSuccess=Clipboard imported
+stevesaddons.gui.drive.status.importFailed=Clipboard data could not be processed
+stevesaddons.gui.drive.status.emptyOrCorrupted=Duplicator is empty or corrupted
+stevesaddons.gui.drive.status.exportSuccess=Copied to clipboard
+stevesaddons.gui.drive.status.exportFailed=Export failed
+stevesaddons.gui.drive.status.driveCleared=Duplicator Cleared
+stevesaddons.gui.drive.info.import=Import program from Clipboard
+stevesaddons.gui.drive.info.export=Export program to Clipboard
+stevesaddons.gui.drive.info.clear=Clear Duplicator
+
+

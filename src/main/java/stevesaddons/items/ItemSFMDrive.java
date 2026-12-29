@@ -26,6 +26,8 @@ public class ItemSFMDrive extends Item {
 
     @Override
     public void addInformation(ItemStack stack, EntityPlayer player, List list, boolean p_77624_4_) {
+        list.add("Copy and Paste by Shift-Right Clicking a Manager");
+        list.add("Right Click to open GUI");
         if (stack.hasTagCompound() && validateNBT(stack)) {
             if (stack.getTagCompound().hasKey("Author")) {
                 list.add("Manager setup authored by:");
@@ -55,8 +57,7 @@ public class ItemSFMDrive extends Item {
             TileEntity te = world.getTileEntity(x, y, z);
             if (te instanceof TileEntityManager) {
                 if (stack.hasTagCompound() && validateNBT(stack)) {
-                    te.readFromNBT(correctNBT((TileEntityManager) te, stack.getTagCompound()));
-                    stack.setTagCompound(null);
+                    te.readFromNBT(correctNBT((TileEntityManager) te, (NBTTagCompound) stack.getTagCompound().copy()));
                 } else {
                     NBTTagCompound tagCompound = new NBTTagCompound();
                     te.writeToNBT(tagCompound);
@@ -68,6 +69,58 @@ public class ItemSFMDrive extends Item {
         }
         validateNBT(stack);
         return false;
+    }
+
+    @Override
+    public ItemStack onItemRightClick(ItemStack stack, World world, EntityPlayer player) {
+        if (world.isRemote && !player.isSneaking()) {
+            player.openGui(StevesAddons.INSTANCE, 1, world, player.chunkCoordX, player.chunkCoordY, player.chunkCoordZ);
+        }
+        return super.onItemRightClick(stack, world, player);
+    }
+
+    public static boolean isValidDriveData(NBTTagCompound data) {
+        if (data == null) return false;
+
+        String id = data.getString("id");
+        return id.equals("TileEntityMachineManagerName") || id.equals("TileEntityRFManager");
+    }
+
+    public static boolean canRunProgram(NBTTagCompound data) {
+        try {
+            TileEntityManager manager = new TileEntityManager();
+            manager.readFromNBT((NBTTagCompound) data.copy());
+            manager.updateVariables();
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public static void setComponents(ItemStack stack, NBTTagList components) {
+        stack.getTagCompound().setTag("Components", components);
+    }
+
+    public static void setVariables(ItemStack stack, NBTTagList variables) {
+        stack.getTagCompound().setTag("Variables", variables);
+    }
+
+    public static void setTimer(ItemStack stack, byte timer) {
+        stack.getTagCompound().setByte("Timer", timer);
+    }
+
+    public static void setAuthor(ItemStack stack, String author) {
+        if (!author.isEmpty()) {
+            stack.getTagCompound().setString("Author", author);
+        }
+    }
+
+    public static void setId(ItemStack stack, String id) {
+        stack.getTagCompound().setString("id", id);
+    }
+
+    public static void setProtocolVersion(ItemStack stack, byte protocolVersion) {
+        stack.getTagCompound().setByte("ProtocolVersion", protocolVersion);
     }
 
     private static NBTTagCompound correctNBT(TileEntityManager manager, NBTTagCompound tagCompound) {
