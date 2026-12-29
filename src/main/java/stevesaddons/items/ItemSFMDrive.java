@@ -9,8 +9,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
-import net.minecraft.util.EnumChatFormatting;
-    
+
 import stevesaddons.StevesAddons;
 import stevesaddons.reference.Names;
 import vswe.stevesfactory.blocks.ModBlocks;
@@ -27,8 +26,8 @@ public class ItemSFMDrive extends Item {
 
     @Override
     public void addInformation(ItemStack stack, EntityPlayer player, List list, boolean p_77624_4_) {
-        list.add(EnumChatFormatting.BOLD + "Copy and Paste by Shift-Right Clicking a Manager");
-        list.add(EnumChatFormatting.BOLD + "Right Click to open GUI");
+        list.add("Copy and Paste by Shift-Right Clicking a Manager");
+        list.add("Right Click to open GUI");
         if (stack.hasTagCompound() && validateNBT(stack)) {
             if (stack.getTagCompound().hasKey("Author")) {
                 list.add("Manager setup authored by:");
