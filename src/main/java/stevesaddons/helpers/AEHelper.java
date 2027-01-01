@@ -145,7 +145,7 @@ public class AEHelper {
      * @param node  the {@link IGridNode} used to insert the {@link ItemStack}
      * @param stack the to insert {@link ItemStack}
      * @param host  the {@link IActionHost} to insert from
-     * @return true if inserted
+     * @return what was not inserted, null if everything was
      */
     public static IAEItemStack insert(IGridNode node, ItemStack stack, IActionHost host, boolean simulate) {
         if (canInsert(node, stack)) {
@@ -156,7 +156,7 @@ public class AEHelper {
                         new MachineSource(host));
             } catch (GridAccessException ignored) {}
         }
-        return null;
+        return AEItemStack.create(stack);
     }
 
     public static ItemStack getInsertable(IGridNode node, ItemStack stack, IActionHost host) {
@@ -224,7 +224,7 @@ public class AEHelper {
      * @param node  the {@link IGridNode} used to insert the {@link FluidStack}
      * @param stack the to insert {@link FluidStack}
      * @param host  the {@link IActionHost} to insert from
-     * @return true if inserted
+     * @return what was not inserted, null if everything was
      */
     public static IAEFluidStack insert(IGridNode node, FluidStack stack, IActionHost host, boolean simulate) {
         if (canInsert(node, stack)) {
@@ -235,7 +235,7 @@ public class AEHelper {
                         new MachineSource(host));
             } catch (GridAccessException ignored) {}
         }
-        return null;
+        return AEFluidStack.create(stack);
     }
 
     /**

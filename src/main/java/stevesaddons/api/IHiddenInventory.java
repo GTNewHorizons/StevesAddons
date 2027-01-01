@@ -18,7 +18,13 @@ public interface IHiddenInventory {
 
     int getInsertable(ItemStack stack);
 
-    void insertItemStack(ItemStack stack);
+    /**
+     * Insert given {@link ItemStack}
+     *
+     * @param stack the {@link ItemStack} to insert
+     * @return what was not inserted, null if everything was
+     */
+    ItemStack insertItemStack(ItemStack stack);
 
     void addItemsToBuffer(ComponentMenuStuff menuItem, SlotInventoryHolder inventory,
             List<ItemBufferElement> itemBuffer, CommandExecutorRF commandExecutorRF);

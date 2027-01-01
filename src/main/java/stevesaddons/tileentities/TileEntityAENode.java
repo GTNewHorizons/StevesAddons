@@ -28,11 +28,11 @@ import appeng.api.util.AECableType;
 import appeng.api.util.AEColor;
 import appeng.api.util.DimensionalCoord;
 import cpw.mods.fml.common.FMLCommonHandler;
-import cpw.mods.fml.common.Optional;
 import stevesaddons.api.IHiddenInventory;
 import stevesaddons.api.IHiddenTank;
-import stevesaddons.components.AEFluidBufferElement;
+import stevesaddons.api.INetworkTank;
 import stevesaddons.components.AEItemBufferElement;
+import stevesaddons.components.AdvancedConditionSettingChecker;
 import stevesaddons.helpers.AEHelper;
 import stevesaddons.registry.BlockRegistry;
 import vswe.stevesfactory.blocks.ClusterMethodRegistration;
@@ -41,6 +41,7 @@ import vswe.stevesfactory.components.CommandExecutorRF;
 import vswe.stevesfactory.components.ComponentMenuStuff;
 import vswe.stevesfactory.components.ConditionSettingChecker;
 import vswe.stevesfactory.components.FlowComponent;
+import vswe.stevesfactory.components.FuzzyMode;
 import vswe.stevesfactory.components.ItemBufferElement;
 import vswe.stevesfactory.components.ItemSetting;
 import vswe.stevesfactory.components.LiquidBufferElement;
@@ -49,7 +50,6 @@ import vswe.stevesfactory.components.SlotInventoryHolder;
 import vswe.stevesfactory.components.SlotStackInventoryHolder;
 import vswe.stevesfactory.components.StackTankHolder;
 
-@Optional.Interface(iface = "stevesaddons.api.IHiddenTank", modid = "extracells")
 public class TileEntityAENode extends TileEntityClusterElement
         implements IGridHost, IActionHost, IHiddenInventory, IHiddenTank {
 
@@ -105,17 +105,17 @@ public class TileEntityAENode extends TileEntityClusterElement
         }
     }
 
-    private class AEFakeTank implements IFluidHandler {
+    private class AEFakeTank implements INetworkTank {
 
         @Override
         public int fill(ForgeDirection from, FluidStack resource, boolean doFill) {
-            IAEFluidStack toAdd = AEHelper.insert(getNode(), resource, TileEntityAENode.this, doFill);
+            IAEFluidStack toAdd = AEHelper.insert(getNode(), resource, TileEntityAENode.this, !doFill);
             return toAdd == null ? resource.amount : resource.amount - (int) toAdd.getStackSize();
         }
 
         @Override
         public FluidStack drain(ForgeDirection from, FluidStack resource, boolean doDrain) {
-            IAEFluidStack drain = AEHelper.extract(getNode(), resource, TileEntityAENode.this, doDrain);
+            IAEFluidStack drain = AEHelper.extract(getNode(), resource, TileEntityAENode.this, !doDrain);
             return drain == null ? null : drain.getFluidStack();
         }
 
@@ -132,7 +132,7 @@ public class TileEntityAENode extends TileEntityClusterElement
 
         @Override
         public boolean canFill(ForgeDirection from, Fluid fluid) {
-            return AEHelper.insert(getNode(), new FluidStack(fluid, 1), TileEntityAENode.this, true) != null;
+            return AEHelper.insert(getNode(), new FluidStack(fluid, 1), TileEntityAENode.this, true) == null;
         }
 
         @Override
@@ -234,8 +234,9 @@ public class TileEntityAENode extends TileEntityClusterElement
     }
 
     @Override
-    public void insertItemStack(ItemStack stack) {
-        AEHelper.insert(getNode(), stack, this, false);
+    public ItemStack insertItemStack(ItemStack stack) {
+        IAEItemStack rest = AEHelper.insert(getNode(), stack, this, false);
+        return rest == null ? null : rest.getItemStack();
     }
 
     @Override
@@ -245,7 +246,8 @@ public class TileEntityAENode extends TileEntityClusterElement
         if (itr == null) return;
         while (itr.hasNext()) {
             IAEItemStack stack = itr.next();
-            if (stack != null) {
+            // Things that can only be crafted are listed too, with a size of 0
+            if (stack != null && stack.getStackSize() > 0) {
                 Setting setting = commandExecutorRF.isItemValid(menuItem.getSettings(), stack.getItemStack());
                 addAEItemToBuffer(menuItem, inventory, setting, stack, itemBuffer);
             }
@@ -256,21 +258,29 @@ public class TileEntityAENode extends TileEntityClusterElement
     public void isItemValid(Collection<Setting> settings,
             Map<Integer, ConditionSettingChecker> conditionSettingCheckerMap) {
         for (Setting setting : settings) {
-            ItemStack stack = AEHelper.find(getNode(), ((ItemSetting) setting).getItem());
-            if (stack != null) {
+            int amount = getStoredAmount((ItemSetting) setting);
+            if (amount > 0) {
                 ConditionSettingChecker conditionSettingChecker = conditionSettingCheckerMap.get(setting.getId());
                 if (conditionSettingChecker == null) {
-                    conditionSettingCheckerMap
-                            .put(setting.getId(), conditionSettingChecker = new ConditionSettingChecker(setting));
+                    conditionSettingCheckerMap.put(
+                            setting.getId(),
+                            conditionSettingChecker = new AdvancedConditionSettingChecker(setting));
                 }
-                conditionSettingChecker.addCount(stack.stackSize);
+                conditionSettingChecker.addCount(amount);
             }
         }
     }
 
+    private int getStoredAmount(ItemSetting setting) {
+        if (setting.getFuzzyMode() != FuzzyMode.PRECISE) return getExistingStackSize(setting);
+        // No need to go through the whole network for a single item
+        ItemStack stack = AEHelper.find(getNode(), setting.getItem());
+        return stack == null ? 0 : stack.stackSize;
+    }
+
     @Override
     public int getExistingStackSize(ItemSetting setting) {
-        int amount = 0;
+        long amount = 0;
         Iterator<IAEItemStack> itr = AEHelper.getItrItems(getNode());
         if (itr != null) {
             while (itr.hasNext()) {
@@ -278,7 +288,7 @@ public class TileEntityAENode extends TileEntityClusterElement
                 if (setting.isEqualForCommandExecutor(stack.getItemStack())) amount += stack.getStackSize();
             }
         }
-        return amount;
+        return (int) Math.min(amount, Integer.MAX_VALUE);
     }
 
     private void addAEItemToBuffer(ComponentMenuStuff menuItem, SlotInventoryHolder inventory, Setting setting,
@@ -307,7 +317,7 @@ public class TileEntityAENode extends TileEntityClusterElement
         if (itr == null) return;
         while (itr.hasNext()) {
             IAEFluidStack stack = itr.next();
-            if (stack != null) {
+            if (stack != null && stack.getStackSize() > 0) {
                 Setting setting = commandExecutorRF.isLiquidValid(menuItem, stack.getFluidStack());
                 addAEFluidToBuffer(menuItem, tank, setting, stack, liquidBuffer);
             }
@@ -318,7 +328,7 @@ public class TileEntityAENode extends TileEntityClusterElement
             IAEFluidStack stack, List<LiquidBufferElement> liquidBuffer) {
         if (menuItem.useWhiteList() == (setting != null) || setting != null && setting.isLimitedByAmount()) {
             FlowComponent owner = menuItem.getParent();
-            StackTankHolder target = new AEFluidBufferElement(stack, (TileEntityAENode) tank.getTile());
+            StackTankHolder target = new StackTankHolder(stack.getFluidStack(), getTank(), ForgeDirection.UNKNOWN);
             boolean added = false;
 
             for (LiquidBufferElement liquidBufferElement : liquidBuffer) {
